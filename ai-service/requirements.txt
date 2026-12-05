@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn
+pandas
+numpy
+scikit-learn
+pyodbc
+python-dotenv
+pydantic>=2
+tzdata

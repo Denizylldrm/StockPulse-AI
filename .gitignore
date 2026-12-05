@@ -1,0 +1,10 @@
+AGENTS.md
+openspec/
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+bin/
+obj/
+.vs/
