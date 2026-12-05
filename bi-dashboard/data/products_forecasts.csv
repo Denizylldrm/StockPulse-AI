@@ -1,0 +1,7 @@
+﻿product_id,sku,product_name,category_name,supplier_name,stock_qty,critical_stock,lead_time_days,is_active,unit_cost,unit_price,estimated_daily_demand,estimated_days_left,estimated_stockout_date,recommended_order_qty,risk_level,observation_start,as_of_date,data_source
+1,KHV-001,Türk Kahvesi,Sıcak İçecek,Anadolu Tedarik,0,5,5,1,55.00,89.90,3.6557377049180326,0.0,2026-12-05,44,Critical,2026-06-05,2026-12-05,mock
+2,CAY-002,Siyah Çay,Sıcak İçecek,Bereket Gıda,14,8,8,1,86.00,134.50,3.721311475409836,3.762114537444934,2026-12-09,42,Critical,2026-06-05,2026-12-05,mock
+3,BAL-003,Çiçek Balı,Gıda,Bereket Gıda,27,6,8,1,152.00,245.00,3.1311475409836067,8.62303664921466,2026-12-14,20,Warning,2026-06-05,2026-12-05,mock
+4,ZYG-004,Zeytinyağı,Gıda,Ege Dağıtım,95,10,3,1,208.00,329.90,2.0765027322404372,45.75,2027-01-20,0,Safe,2026-06-05,2026-12-05,mock
+5,KUP-005,Seramik Kupa,Mutfak Gereçleri,Ege Dağıtım,23,4,3,1,66.00,119.00,0.0,,,0,Safe,2026-06-05,2026-12-05,mock
+6,DML-006,Cam Demlik,Mutfak Gereçleri,Anadolu Tedarik,0,2,5,1,242.00,399.90,0.0,,,0,Critical,2026-06-05,2026-12-05,mock
