@@ -14,7 +14,7 @@ Servis `http://127.0.0.1:8000` adresinde çalışır. İstekleri `http://127.0.0
 
 ## Veri kaynağı
 
-`USE_MOCK_DATA=true` ile servis, SQL bağlantısı kurmadan örnek veriyle çalışır. Canlı kullanım için Microsoft ODBC Driver for SQL Server sürücüsünü kurun, `.env` dosyasında `USE_MOCK_DATA=false` yapın ve `SQL_*` alanlarını veritabanınıza göre ayarlayın. Windows kimlik doğrulaması için `SQL_TRUSTED_CONNECTION=true` kullanın. SQL kullanıcı adı ve parolasıyla bağlanmak için bu ayarı `false` yapıp `SQL_USERNAME` ve `SQL_PASSWORD` alanlarını doldurun.
+Varsayılan bağlantı, ODBC Driver 18 ve Windows kimlik doğrulamasıyla `DENIZ\SQLEXPRESS` üzerindeki `StockPulseAI` veritabanını kullanır. Bu yerel örnek için sertifika zinciri doğrulaması varsayılan olarak kapalıdır. Farklı bir sunucu için `.env` dosyasındaki `SQL_*` alanlarını güncelleyin ve güvenilir sertifika kullanıyorsanız `SQL_TRUST_SERVER_CERTIFICATE=no` ayarlayın. SQL kullanıcı adı ve parolasıyla bağlanmak için `SQL_TRUSTED_CONNECTION=false` yapıp `SQL_USERNAME` ve `SQL_PASSWORD` alanlarını doldurun. `USE_MOCK_DATA=true` ile servis SQL bağlantısı kurmadan örnek veriyle çalışır.
 
 İşlem ortamında tanımlanan ayarlar `.env` değerlerinden önceliklidir. SQL kaynağına erişilemezse veya kaynakta ürün kaydı yoksa servis örnek veriye geçer. Etkin kaynak ve örnek veriye geçiş nedeni sunucu logunda görünür.
 

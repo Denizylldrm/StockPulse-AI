@@ -1,7 +1,17 @@
 ﻿product_id,sku,product_name,category_name,supplier_name,stock_qty,critical_stock,lead_time_days,is_active,unit_cost,unit_price,estimated_daily_demand,estimated_days_left,estimated_stockout_date,recommended_order_qty,risk_level,observation_start,as_of_date,data_source
-1,KHV-001,Türk Kahvesi,Sıcak İçecek,Anadolu Tedarik,0,5,5,1,55.00,89.90,3.6557377049180326,0.0,2026-12-05,44,Critical,2026-06-05,2026-12-05,mock
-2,CAY-002,Siyah Çay,Sıcak İçecek,Bereket Gıda,14,8,8,1,86.00,134.50,3.721311475409836,3.762114537444934,2026-12-09,42,Critical,2026-06-05,2026-12-05,mock
-3,BAL-003,Çiçek Balı,Gıda,Bereket Gıda,27,6,8,1,152.00,245.00,3.1311475409836067,8.62303664921466,2026-12-14,20,Warning,2026-06-05,2026-12-05,mock
-4,ZYG-004,Zeytinyağı,Gıda,Ege Dağıtım,95,10,3,1,208.00,329.90,2.0765027322404372,45.75,2027-01-20,0,Safe,2026-06-05,2026-12-05,mock
-5,KUP-005,Seramik Kupa,Mutfak Gereçleri,Ege Dağıtım,23,4,3,1,66.00,119.00,0.0,,,0,Safe,2026-06-05,2026-12-05,mock
-6,DML-006,Cam Demlik,Mutfak Gereçleri,Anadolu Tedarik,0,2,5,1,242.00,399.90,0.0,,,0,Critical,2026-06-05,2026-12-05,mock
+1,PRD-1001,Kablosuz Optik Mouse,Bilgisayar Çevre Birimleri,Anadolu Teknoloji Dağıtım,8,15,3,1,260.00,450.00,0.4918032786885246,16.266666666666666,2026-12-23,0,Critical,2026-06-06,2026-12-06,sql
+2,PRD-1002,Mekanik Oyuncu Klavyesi,Bilgisayar Çevre Birimleri,Global Elektronik İthalat,28,10,14,1,1150.00,1850.00,1.9672131147540983,14.233333333333333,2026-12-21,14,Warning,2026-06-06,2026-12-06,sql
+3,PRD-1003,A4 Fotokopi Kağıdı (500lü),Sarf Malzemeleri,Marmara Bilişim Tedarik,20,25,7,1,125.00,195.00,0.9836065573770492,20.333333333333332,2026-12-27,0,Critical,2026-06-06,2026-12-06,sql
+4,PRD-1004,USB-C Çoklayıcı Hub 7-in-1,Ağ ve Bağlantı,Marmara Bilişim Tedarik,22,8,7,1,470.00,790.00,0.7650273224043715,28.757142857142856,2027-01-04,0,Safe,2026-06-06,2026-12-06,sql
+5,PRD-1005,Cat6 Patch Kablo 5m,Ağ ve Bağlantı,Ege Donanım Lojistik,34,10,10,1,85.00,160.00,1.2021857923497268,28.28181818181818,2027-01-04,0,Safe,2026-06-06,2026-12-06,sql
+6,PRD-1006,64GB USB 3.2 Flash Bellek,Depolama ve Bellek,Anadolu Teknoloji Dağıtım,18,8,3,1,190.00,320.00,1.2021857923497268,14.972727272727273,2026-12-21,0,Safe,2026-06-06,2026-12-06,sql
+7,PRD-1007,1TB NVMe M.2 SSD,Depolama ve Bellek,Global Elektronik İthalat,95,12,14,1,2100.00,2950.00,0.273224043715847,347.7,2027-11-19,0,Safe,2026-06-06,2026-12-06,sql
+8,PRD-1008,Full HD 1080p Webcam,Bilgisayar Çevre Birimleri,Marmara Bilişim Tedarik,80,10,7,1,780.00,1250.00,0.2185792349726776,366.0,2027-12-07,0,Safe,2026-06-06,2026-12-06,sql
+9,PRD-1009,Gigabit 8 Port Switch,Ağ ve Bağlantı,Ege Donanım Lojistik,70,8,10,1,920.00,1490.00,0.2185792349726776,320.25,2027-10-23,0,Safe,2026-06-06,2026-12-06,sql
+10,PRD-1010,Termal Fiş Yazıcı Rulosu 10lu,Sarf Malzemeleri,Anadolu Teknoloji Dağıtım,140,20,3,1,165.00,280.00,0.273224043715847,512.4,2028-05-02,0,Safe,2026-06-06,2026-12-06,sql
+11,PRD-1011,Lazer Yazıcı Siyah Toner,Sarf Malzemeleri,Marmara Bilişim Tedarik,65,10,7,1,540.00,950.00,0.2185792349726776,297.375,2027-09-30,0,Safe,2026-06-06,2026-12-06,sql
+12,PRD-1012,Masaüstü Barkod Okuyucu,Ofis Elektroniği,Ege Donanım Lojistik,55,6,10,1,1380.00,2150.00,0.2185792349726776,251.625,2027-08-15,0,Safe,2026-06-06,2026-12-06,sql
+13,PRD-1013,Ergonomik Laptop Standı,Ofis Elektroniği,Anadolu Teknoloji Dağıtım,90,10,3,1,370.00,640.00,0.11475409836065574,784.2857142857143,2029-01-29,0,Safe,2026-06-06,2026-12-06,sql
+14,PRD-1014,Yedek UPS Aküsü 12V 9Ah,Ofis Elektroniği,Global Elektronik İthalat,25,5,14,1,720.00,1100.00,0.0,,,0,Safe,2026-06-06,2026-12-06,sql
+15,PRD-1015,VGA - HDMI Dönüştürücü (Eski),Ağ ve Bağlantı,Anadolu Teknoloji Dağıtım,12,5,3,0,110.00,210.00,0.09289617486338798,129.1764705882353,2027-04-15,0,Safe,2026-06-06,2026-12-06,sql
+16,PRD-1016,PS/2 Kablolu Klavye (Arşiv),Bilgisayar Çevre Birimleri,Ege Donanım Lojistik,4,5,10,0,160.00,290.00,0.0,,,0,Critical,2026-06-06,2026-12-06,sql

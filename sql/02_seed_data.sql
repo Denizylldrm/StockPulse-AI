@@ -7,13 +7,18 @@ SET XACT_ABORT ON;
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    -- Daha önce örnek veri eklendiyse tekrar eklemeyi önle
-    IF EXISTS (SELECT 1 FROM dbo.Users)
+    -- Mevcut veri varsa örnek veri yüklemesini atla.
+    IF EXISTS (SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK))
+       OR EXISTS (SELECT 1 FROM dbo.Categories)
+       OR EXISTS (SELECT 1 FROM dbo.Suppliers)
        OR EXISTS (SELECT 1 FROM dbo.Products)
        OR EXISTS (SELECT 1 FROM dbo.Sales)
+       OR EXISTS (SELECT 1 FROM dbo.SaleItems)
     BEGIN
-        RAISERROR(N'Veritabanında zaten veri bulunuyor. Tekrar yüklemeden önce tabloları temizleyin.', 16, 1);
-    END
+        COMMIT TRANSACTION;
+        PRINT N'Veritabanında mevcut veri bulunduğu için örnek veri yüklemesi atlandı.';
+        RETURN;
+    END;
 
     -------------------------------------------------------------------------
     -- 1. USERS (Demo şifreleri: 123456 -> SHA-256 hex karşılığı)
@@ -130,7 +135,7 @@ BEGIN TRY
 
     WHILE @DayOffset >= 1
     BEGIN
-        -- Günde 1 ile 3 arası satış (toplam ~360 satış, ~800+ kalem)
+        -- Günde 1 ile 3 arası satış (toplam 360 satış, 565 kalem)
         SET @SalesToday = 1 + (@DayOffset % 3);
         SET @s = 1;
 
@@ -214,8 +219,10 @@ BEGIN TRY
     PRINT N'02_seed_data.sql başarıyla tamamlandı.';
 END TRY
 BEGIN CATCH
-    IF @@TRANCOUNT > 0
+    IF XACT_STATE() <> 0
+    BEGIN
         ROLLBACK TRANSACTION;
+    END;
 
     THROW;
 END CATCH;
@@ -234,10 +241,11 @@ SELECT
     (SELECT MIN(SaleDate) FROM dbo.Sales) AS FirstSaleUtc,
     (SELECT MAX(SaleDate) FROM dbo.Sales) AS LastSaleUtc;
 
--- Tutar uyumsuzluğu kontrolü (0 satır dönmelidir)
+-- Kalemsiz satış ve tutar uyumsuzluğu kontrolü (0 satır dönmelidir)
 SELECT s.SaleId, s.TotalAmount, SUM(si.Quantity * si.UnitPrice) AS ItemsTotal
 FROM dbo.Sales s
 LEFT JOIN dbo.SaleItems si ON si.SaleId = s.SaleId
 GROUP BY s.SaleId, s.TotalAmount
-HAVING s.TotalAmount <> ISNULL(SUM(si.Quantity * si.UnitPrice), 0);
+HAVING COUNT(si.SaleItemId) = 0
+    OR s.TotalAmount <> SUM(si.Quantity * si.UnitPrice);
 GO

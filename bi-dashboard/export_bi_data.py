@@ -38,9 +38,13 @@ SALES_COLUMNS = (
 )
 
 EXPORT_QUERY = """
-SELECT p.ProductId, p.Sku, p.ProductName, c.CategoryName, sp.SupplierName,
-       p.StockQty, p.CriticalStock, sp.LeadTimeDays, p.IsActive, p.UnitCost, p.UnitPrice,
-       lines.SaleId, lines.SaleDate, lines.Quantity, lines.UnitPrice
+SELECT p.ProductId AS product_id, p.Sku AS sku, p.ProductName AS product_name,
+       c.CategoryName AS category_name, sp.SupplierName AS supplier_name,
+       p.StockQty AS stock_qty, p.CriticalStock AS critical_stock,
+       sp.LeadTimeDays AS lead_time_days, p.IsActive AS is_active,
+       p.UnitCost AS unit_cost, p.UnitPrice AS unit_price,
+       lines.SaleId AS sale_id, lines.SaleDate AS sale_date,
+       lines.Quantity AS quantity, lines.UnitPrice AS sale_unit_price
 FROM dbo.Products AS p
 INNER JOIN dbo.Categories AS c ON c.CategoryId = p.CategoryId
 INNER JOIN dbo.Suppliers AS sp ON sp.SupplierId = p.SupplierId
@@ -99,13 +103,24 @@ def read_sql_export(settings, period):
         connection.timeout = 5
         with closing(connection.cursor()) as cursor:
             for row in cursor.execute(EXPORT_QUERY, start_utc, end_utc):
-                product_id = row[0]
+                product_id = row.product_id
                 if product_id not in products:
-                    products[product_id] = Product(*row[:11])
-                sale_id, sale_date, quantity, unit_price = row[11:]
-                if sale_id is not None:
-                    local_date = sale_date.replace(tzinfo=UTC).astimezone(ISTANBUL).date()
-                    sales.append(SaleLine(sale_id, local_date, product_id, quantity, unit_price))
+                    products[product_id] = Product(
+                        product_id=product_id,
+                        sku=row.sku,
+                        product_name=row.product_name,
+                        category_name=row.category_name,
+                        supplier_name=row.supplier_name,
+                        stock_qty=row.stock_qty,
+                        critical_stock=row.critical_stock,
+                        lead_time_days=row.lead_time_days,
+                        is_active=row.is_active,
+                        unit_cost=row.unit_cost,
+                        unit_price=row.unit_price,
+                    )
+                if row.sale_id is not None:
+                    local_date = row.sale_date.replace(tzinfo=UTC).astimezone(ISTANBUL).date()
+                    sales.append(SaleLine(row.sale_id, local_date, product_id, row.quantity, row.sale_unit_price))
     return products, sales
 
 

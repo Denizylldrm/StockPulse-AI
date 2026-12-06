@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 ISTANBUL = ZoneInfo("Europe/Istanbul")
+LOCAL_SQL_SERVER = r"DENIZ\SQLEXPRESS"
 
 
 def env_flag(name: str, default: str) -> bool:
@@ -28,16 +29,19 @@ class Settings:
 
     @classmethod
     def from_environment(cls) -> "Settings":
+        sql_server = getenv("SQL_SERVER", LOCAL_SQL_SERVER)
         return cls(
             use_mock_data=env_flag("USE_MOCK_DATA", "false"),
             sql_driver=getenv("SQL_DRIVER", "ODBC Driver 18 for SQL Server"),
-            sql_server=getenv("SQL_SERVER", "localhost"),
-            sql_database=getenv("SQL_DATABASE", "StockPulse"),
+            sql_server=sql_server,
+            sql_database=getenv("SQL_DATABASE", "StockPulseAI"),
             sql_username=getenv("SQL_USERNAME", ""),
             sql_password=getenv("SQL_PASSWORD", ""),
             sql_trusted_connection=env_flag("SQL_TRUSTED_CONNECTION", "true"),
             sql_encrypt=env_flag("SQL_ENCRYPT", "yes"),
-            sql_trust_server_certificate=env_flag("SQL_TRUST_SERVER_CERTIFICATE", "no"),
+            sql_trust_server_certificate=env_flag(
+                "SQL_TRUST_SERVER_CERTIFICATE", "yes" if sql_server.casefold() == LOCAL_SQL_SERVER.casefold() else "no"
+            ),
         )
 
     def connection_string(self) -> str:

@@ -30,8 +30,9 @@ ProductSales AS (
     FROM DailySales
     GROUP BY ProductId
 )
-SELECT p.ProductId, p.Sku, p.ProductName, p.StockQty, p.CriticalStock,
-       supplier.LeadTimeDays, COALESCE(sales.Quantity, 0) AS SoldQuantity
+SELECT p.ProductId AS product_id, p.Sku AS sku, p.ProductName AS product_name,
+       p.StockQty AS stock_qty, p.CriticalStock AS critical_stock,
+       supplier.LeadTimeDays AS lead_time_days, COALESCE(sales.Quantity, 0) AS sold_quantity
 FROM dbo.Products AS p
 INNER JOIN dbo.Suppliers AS supplier ON supplier.SupplierId = p.SupplierId
 LEFT JOIN ProductSales AS sales ON sales.ProductId = p.ProductId
@@ -117,7 +118,18 @@ def read_sql(settings: Settings, period: ObservationPeriod) -> list[ProductHisto
         connection.timeout = 5
         with closing(connection.cursor()) as cursor:
             cursor.execute(PRODUCTS_QUERY, start_utc.replace(tzinfo=None), end_utc.replace(tzinfo=None))
-            return [ProductHistory(*row) for row in cursor]
+            return [
+                ProductHistory(
+                    product_id=row.product_id,
+                    sku=row.sku,
+                    product_name=row.product_name,
+                    stock_qty=row.stock_qty,
+                    critical_stock=row.critical_stock,
+                    lead_time_days=row.lead_time_days,
+                    sold_quantity=row.sold_quantity,
+                )
+                for row in cursor
+            ]
 
 
 def generate_mock_sales(period: ObservationPeriod) -> list[MockSale]:
