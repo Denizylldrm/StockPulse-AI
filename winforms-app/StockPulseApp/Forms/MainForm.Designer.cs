@@ -189,7 +189,7 @@
             // 
             // btnAddToCart
             // 
-            btnAddToCart.Location = new Point(441, 31);
+            btnAddToCart.Location = new Point(512, 18);
             btnAddToCart.Name = "btnAddToCart";
             btnAddToCart.Size = new Size(75, 23);
             btnAddToCart.TabIndex = 4;
@@ -199,7 +199,7 @@
             // lblLineTotal
             // 
             lblLineTotal.AutoSize = true;
-            lblLineTotal.Location = new Point(373, 31);
+            lblLineTotal.Location = new Point(387, 22);
             lblLineTotal.Name = "lblLineTotal";
             lblLineTotal.Size = new Size(38, 15);
             lblLineTotal.TabIndex = 3;
@@ -208,7 +208,7 @@
             // lblUnitPrice
             // 
             lblUnitPrice.AutoSize = true;
-            lblUnitPrice.Location = new Point(310, 30);
+            lblUnitPrice.Location = new Point(273, 22);
             lblUnitPrice.Name = "lblUnitPrice";
             lblUnitPrice.Size = new Size(38, 15);
             lblUnitPrice.TabIndex = 2;
@@ -258,7 +258,7 @@
             // lblForecastStatus
             // 
             lblForecastStatus.AutoSize = true;
-            lblForecastStatus.Location = new Point(538, 39);
+            lblForecastStatus.Location = new Point(451, 39);
             lblForecastStatus.Name = "lblForecastStatus";
             lblForecastStatus.Size = new Size(80, 15);
             lblForecastStatus.TabIndex = 1;
@@ -297,7 +297,7 @@
             // lblDangerStatus
             // 
             lblDangerStatus.AutoSize = true;
-            lblDangerStatus.Location = new Point(496, 19);
+            lblDangerStatus.Location = new Point(409, 23);
             lblDangerStatus.Name = "lblDangerStatus";
             lblDangerStatus.Size = new Size(135, 15);
             lblDangerStatus.TabIndex = 1;
@@ -354,7 +354,7 @@
             // lblUserInfo
             // 
             lblUserInfo.AutoSize = true;
-            lblUserInfo.Location = new Point(596, 26);
+            lblUserInfo.Location = new Point(342, 26);
             lblUserInfo.Name = "lblUserInfo";
             lblUserInfo.Size = new Size(38, 15);
             lblUserInfo.TabIndex = 1;
@@ -363,7 +363,7 @@
             // lblApiStatus
             // 
             lblApiStatus.AutoSize = true;
-            lblApiStatus.Location = new Point(650, 26);
+            lblApiStatus.Location = new Point(534, 26);
             lblApiStatus.Name = "lblApiStatus";
             lblApiStatus.Size = new Size(38, 15);
             lblApiStatus.TabIndex = 2;
