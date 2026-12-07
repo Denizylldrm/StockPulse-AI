@@ -65,6 +65,10 @@ def forecasts_danger_list() -> list[Forecast]:
 def chat(request: ChatRequest) -> ChatResponse:
     message = normalize_text(request.message)
     topics = topics_for(message)
-    if not topics:
+    try:
+        forecasts = current_forecasts()
+    except DataSourceUnavailable:
+        if topics:
+            raise
         return ChatResponse(answer=SUPPORTED_TOPICS)
-    return ChatResponse(answer=answer_question(message, topics, current_forecasts()))
+    return ChatResponse(answer=answer_question(message, topics, forecasts))

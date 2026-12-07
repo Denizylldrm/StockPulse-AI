@@ -7,10 +7,6 @@ namespace StockPulseApp.Services
     public class ApiService
     {
         private readonly HttpClient _http;
-        private static readonly JsonSerializerOptions JsonOptions = new()
-        {
-            PropertyNameCaseInsensitive = true
-        };
 
         public ApiService(string baseUrl = "http://127.0.0.1:8000/")
         {
@@ -25,10 +21,10 @@ namespace StockPulseApp.Services
         {
             try
             {
-                using var res = await _http.GetAsync("health");
-                return res.IsSuccessStatusCode;
+                var result = await SendAndReadAsync<HealthResponse>(() => _http.GetAsync("health"));
+                return result.Status == "ok";
             }
-            catch
+            catch (InvalidOperationException)
             {
                 return false;
             }
@@ -36,14 +32,24 @@ namespace StockPulseApp.Services
 
         public async Task<List<ForecastItem>> GetForecastsAsync()
         {
-            return await SendAndReadAsync<List<ForecastItem>>(
-                () => _http.GetAsync("api/v1/forecasts")) ?? new List<ForecastItem>();
+            return await GetForecastListAsync("api/v1/forecasts");
         }
 
         public async Task<List<ForecastItem>> GetDangerListAsync()
         {
-            return await SendAndReadAsync<List<ForecastItem>>(
-                () => _http.GetAsync("api/v1/forecasts/danger-list")) ?? new List<ForecastItem>();
+            return await GetForecastListAsync("api/v1/forecasts/danger-list");
+        }
+
+        private async Task<List<ForecastItem>> GetForecastListAsync(string path)
+        {
+            var result = await SendAndReadAsync<List<ForecastItem>>(() => _http.GetAsync(path));
+            if (result.Any(item => item is null || item.ProductName is null ||
+                item.EstimatedDailyDemand < 0 || !double.IsFinite(item.EstimatedDailyDemand) ||
+                (item.EstimatedDaysLeft is double days && (days < 0 || !double.IsFinite(days))) ||
+                item.RecommendedOrderQty < 0 || item.RiskLevel is not ("Critical" or "Warning" or "Safe")))
+                throw new InvalidOperationException("Yapay zekâ servisinden geçersiz tahmin verisi alındı.");
+
+            return result;
         }
 
         public async Task<string> SendChatAsync(string message)
@@ -56,37 +62,34 @@ namespace StockPulseApp.Services
             var result = await SendAndReadAsync<ChatResponse>(
                 () => _http.PostAsJsonAsync("api/v1/chat", payload));
 
-            return result?.Answer ?? "Servisten yanıt alınamadı.";
+            return result.Answer ?? throw new InvalidOperationException("Yapay zekâ servisinden geçerli bir yanıt alınamadı.");
         }
 
-        private async Task<T?> SendAndReadAsync<T>(Func<Task<HttpResponseMessage>> requestFunc)
+        private async Task<T> SendAndReadAsync<T>(Func<Task<HttpResponseMessage>> requestFunc) where T : class
         {
-            HttpResponseMessage response;
             try
             {
-                response = await requestFunc();
+                using var response = await requestFunc();
+                string body = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                    throw new InvalidOperationException(ExtractErrorDetail(body, (int)response.StatusCode));
+
+                return JsonSerializer.Deserialize<T>(body)
+                    ?? throw new JsonException();
             }
             catch (HttpRequestException)
             {
                 throw new InvalidOperationException(
-                    "Yapay zekâ servisine (http://127.0.0.1:8000) ulaşılamıyor. Python FastAPI servisinin çalıştığından emin olun.");
+                    $"Yapay zekâ servisine ulaşılamıyor. Servisi {_http.BaseAddress} adresinde başlatıp tekrar deneyin.");
             }
             catch (TaskCanceledException)
             {
-                throw new InvalidOperationException("Yapay zekâ servisi zaman aşımına uğradı.");
+                throw new InvalidOperationException("Yapay zekâ servisi zamanında yanıt vermedi. Tekrar deneyin.");
             }
-
-            using (response)
+            catch (JsonException)
             {
-                string body = await response.Content.ReadAsStringAsync();
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    string detail = ExtractErrorDetail(body, (int)response.StatusCode);
-                    throw new InvalidOperationException(detail);
-                }
-
-                return JsonSerializer.Deserialize<T>(body, JsonOptions);
+                throw new InvalidOperationException("Yapay zekâ servisinden geçerli bir yanıt alınamadı.");
             }
         }
 
@@ -94,15 +97,11 @@ namespace StockPulseApp.Services
         {
             try
             {
-                var err = JsonSerializer.Deserialize<ApiErrorResponse>(body, JsonOptions);
-                if (err?.Detail != null)
-                {
-                    string text = err.Detail.ToString() ?? string.Empty;
-                    if (!string.IsNullOrWhiteSpace(text))
-                        return $"Servis hatası ({statusCode}): {text}";
-                }
+                var err = JsonSerializer.Deserialize<ApiErrorResponse>(body);
+                if (!string.IsNullOrWhiteSpace(err?.Detail))
+                    return $"Servis hatası ({statusCode}): {err.Detail}";
             }
-            catch
+            catch (JsonException)
             {
                 // JSON parse edilemezse varsayılan Türkçe mesaja düş
             }

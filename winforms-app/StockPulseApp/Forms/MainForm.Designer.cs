@@ -32,6 +32,8 @@
             tabPage1 = new TabPage();
             dgvProducts = new DataGridView();
             btnRefreshProducts = new Button();
+            btnAddProduct = new Button();
+            btnSalesReport = new Button();
             txtProductSearch = new TextBox();
             tabPage2 = new TabPage();
             btnCompleteSale = new Button();
@@ -89,13 +91,15 @@
             // 
             tabPage1.Controls.Add(dgvProducts);
             tabPage1.Controls.Add(btnRefreshProducts);
+            tabPage1.Controls.Add(btnAddProduct);
+            tabPage1.Controls.Add(btnSalesReport);
             tabPage1.Controls.Add(txtProductSearch);
             tabPage1.Location = new Point(4, 24);
             tabPage1.Name = "tabPage1";
             tabPage1.Padding = new Padding(3);
             tabPage1.Size = new Size(768, 346);
             tabPage1.TabIndex = 0;
-            tabPage1.Text = "tabPage1";
+            tabPage1.Text = "Ürün ve Stok";
             tabPage1.UseVisualStyleBackColor = true;
             // 
             // dgvProducts
@@ -112,13 +116,32 @@
             btnRefreshProducts.Name = "btnRefreshProducts";
             btnRefreshProducts.Size = new Size(75, 23);
             btnRefreshProducts.TabIndex = 1;
-            btnRefreshProducts.Text = "button1";
+            btnRefreshProducts.Text = "Yenile";
             btnRefreshProducts.UseVisualStyleBackColor = true;
+            //
+            // btnAddProduct
+            //
+            btnAddProduct.Location = new Point(240, 19);
+            btnAddProduct.Name = "btnAddProduct";
+            btnAddProduct.Size = new Size(95, 23);
+            btnAddProduct.TabIndex = 3;
+            btnAddProduct.Text = "Ürün Ekle";
+            btnAddProduct.UseVisualStyleBackColor = true;
+            //
+            // btnSalesReport
+            //
+            btnSalesReport.Location = new Point(345, 19);
+            btnSalesReport.Name = "btnSalesReport";
+            btnSalesReport.Size = new Size(100, 23);
+            btnSalesReport.TabIndex = 4;
+            btnSalesReport.Text = "Satış Raporu";
+            btnSalesReport.UseVisualStyleBackColor = true;
             // 
             // txtProductSearch
             // 
             txtProductSearch.Location = new Point(24, 19);
             txtProductSearch.Name = "txtProductSearch";
+            txtProductSearch.PlaceholderText = "Ürün ara";
             txtProductSearch.Size = new Size(100, 23);
             txtProductSearch.TabIndex = 0;
             // 
@@ -139,7 +162,7 @@
             tabPage2.Padding = new Padding(3);
             tabPage2.Size = new Size(768, 346);
             tabPage2.TabIndex = 1;
-            tabPage2.Text = "tabPage2";
+            tabPage2.Text = "Satış";
             tabPage2.UseVisualStyleBackColor = true;
             // 
             // btnCompleteSale
@@ -158,7 +181,7 @@
             lblSaleTotal.Name = "lblSaleTotal";
             lblSaleTotal.Size = new Size(76, 15);
             lblSaleTotal.TabIndex = 8;
-            lblSaleTotal.Text = "Satış Toplamı";
+            lblSaleTotal.Text = "Satış Toplamı: 0,00 ₺";
             // 
             // btnClearCart
             // 
@@ -203,7 +226,7 @@
             lblLineTotal.Name = "lblLineTotal";
             lblLineTotal.Size = new Size(38, 15);
             lblLineTotal.TabIndex = 3;
-            lblLineTotal.Text = "label1";
+            lblLineTotal.Text = "Tutar: 0,00 ₺";
             // 
             // lblUnitPrice
             // 
@@ -212,7 +235,7 @@
             lblUnitPrice.Name = "lblUnitPrice";
             lblUnitPrice.Size = new Size(38, 15);
             lblUnitPrice.TabIndex = 2;
-            lblUnitPrice.Text = "label1";
+            lblUnitPrice.Text = "Fiyat: 0,00 ₺";
             // 
             // nudQuantity
             // 
@@ -243,7 +266,7 @@
             tabPage3.Padding = new Padding(3);
             tabPage3.Size = new Size(768, 346);
             tabPage3.TabIndex = 2;
-            tabPage3.Text = "tabPage3";
+            tabPage3.Text = "Stok Tahmini";
             tabPage3.UseVisualStyleBackColor = true;
             // 
             // dgvForecasts
@@ -262,7 +285,7 @@
             lblForecastStatus.Name = "lblForecastStatus";
             lblForecastStatus.Size = new Size(80, 15);
             lblForecastStatus.TabIndex = 1;
-            lblForecastStatus.Text = "durum mesajı";
+            lblForecastStatus.Text = "";
             // 
             // btnRefreshForecasts
             // 
@@ -283,7 +306,7 @@
             tabPage4.Padding = new Padding(3);
             tabPage4.Size = new Size(768, 346);
             tabPage4.TabIndex = 3;
-            tabPage4.Text = "tabPage4";
+            tabPage4.Text = "Tehlike Listesi";
             tabPage4.UseVisualStyleBackColor = true;
             // 
             // dgvDangerList
@@ -301,7 +324,7 @@
             lblDangerStatus.Name = "lblDangerStatus";
             lblDangerStatus.Size = new Size(135, 15);
             lblDangerStatus.TabIndex = 1;
-            lblDangerStatus.Text = "Durum / boş liste mesajı";
+            lblDangerStatus.Text = "";
             // 
             // btnRefreshDanger
             // 
@@ -322,7 +345,7 @@
             tabPage5.Padding = new Padding(3);
             tabPage5.Size = new Size(768, 346);
             tabPage5.TabIndex = 4;
-            tabPage5.Text = "tabPage5";
+            tabPage5.Text = "Stok Sohbeti";
             tabPage5.UseVisualStyleBackColor = true;
             // 
             // btnSendChat
@@ -340,7 +363,7 @@
             txtChatInput.Name = "txtChatInput";
             txtChatInput.Size = new Size(152, 23);
             txtChatInput.TabIndex = 1;
-            txtChatInput.Text = "Soru giriş kutusu";
+            txtChatInput.PlaceholderText = "Stok sorunuzu yazın";
             // 
             // rtbChatHistory
             // 
@@ -353,12 +376,12 @@
             // 
             // lblUserInfo
             // 
-            lblUserInfo.AutoSize = true;
+            lblUserInfo.AutoEllipsis = true;
             lblUserInfo.Location = new Point(342, 26);
             lblUserInfo.Name = "lblUserInfo";
-            lblUserInfo.Size = new Size(38, 15);
+            lblUserInfo.Size = new Size(182, 15);
             lblUserInfo.TabIndex = 1;
-            lblUserInfo.Text = "label1";
+            lblUserInfo.Text = "";
             // 
             // lblApiStatus
             // 
@@ -367,7 +390,7 @@
             lblApiStatus.Name = "lblApiStatus";
             lblApiStatus.Size = new Size(38, 15);
             lblApiStatus.TabIndex = 2;
-            lblApiStatus.Text = "label2";
+            lblApiStatus.Text = "API: Kontrol ediliyor…";
             // 
             // btnLogout
             // 
@@ -388,7 +411,7 @@
             Controls.Add(lblUserInfo);
             Controls.Add(tabControlMain);
             Name = "MainForm";
-            Text = "MainForm";
+            Text = "StockPulse AI";
             tabControlMain.ResumeLayout(false);
             tabPage1.ResumeLayout(false);
             tabPage1.PerformLayout();
@@ -421,6 +444,8 @@
         private Label lblApiStatus;
         private Button btnLogout;
         private Button btnRefreshProducts;
+        private Button btnAddProduct;
+        private Button btnSalesReport;
         private TextBox txtProductSearch;
         private DataGridView dgvProducts;
         private NumericUpDown nudQuantity;

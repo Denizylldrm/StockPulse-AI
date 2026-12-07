@@ -39,14 +39,20 @@ public partial class LoginForm : Form
                 return;
             }
 
+            if (!user.HasApplicationAccess)
+            {
+                lblError.Text = "Hesabınıza geçerli bir rol atanmadı.";
+                return;
+            }
+
             AuthenticatedUser = user;
             DialogResult = DialogResult.OK;
             Close();
         }
-        catch (Exception ex)
+        catch (Microsoft.Data.SqlClient.SqlException)
         {
             MessageBox.Show(
-                $"Veritabanına bağlanırken hata oluştu:\n{ex.Message}",
+                "StockPulseAI veritabanına erişilemiyor. DENIZ\\SQLEXPRESS örneğinin çalıştığını ve Windows hesabınızın erişimi olduğunu kontrol edin.",
                 "Bağlantı Hatası",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);

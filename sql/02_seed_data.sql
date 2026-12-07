@@ -100,7 +100,7 @@ BEGIN TRY
         (N'PRD-1016', N'PS/2 Kablolu Klavye (Arşiv)',   @Cat1, @Sup3,  290.00,  160.00,   4,   5, 0);
 
     -------------------------------------------------------------------------
-    -- 5. 6 AYLIK (180 GÜNLÜK) SATIŞ VE KALEM VERİLERİ
+    -- 5. 6 AYLIK SATIŞ VE KALEM VERİLERİ
     -------------------------------------------------------------------------
     CREATE TABLE #UserMap (
         RowNum INT IDENTITY(1,1) PRIMARY KEY,
@@ -117,8 +117,8 @@ BEGIN TRY
     INSERT INTO #ProdMap (ProductId, UnitPrice)
     SELECT ProductId, UnitPrice FROM dbo.Products ORDER BY Sku;
 
-    DECLARE @NowUtc     DATETIME2(0) = CAST(SYSUTCDATETIME() AS DATETIME2(0));
-    DECLARE @DayOffset  INT = 180;
+    DECLARE @Today DATE = CAST(SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time' AS DATE);
+    DECLARE @DayOffset  INT = DATEDIFF(DAY, DATEADD(MONTH, -6, @Today), @Today);
     DECLARE @SalesToday INT;
     DECLARE @s          INT;
     DECLARE @SaleId     INT;
@@ -135,7 +135,7 @@ BEGIN TRY
 
     WHILE @DayOffset >= 1
     BEGIN
-        -- Günde 1 ile 3 arası satış (toplam 360 satış, 565 kalem)
+        -- Günde 1 ile 3 arası satış
         SET @SalesToday = 1 + (@DayOffset % 3);
         SET @s = 1;
 
@@ -148,7 +148,7 @@ BEGIN TRY
                 DATEADD(
                     HOUR,
                     7 + ((@DayOffset + @s * 3) % 10),
-                    CAST(CAST(DATEADD(DAY, -@DayOffset, @NowUtc) AS DATE) AS DATETIME2(0))
+                    CAST(DATEADD(DAY, -@DayOffset, @Today) AS DATETIME2(0))
                 )
             );
 

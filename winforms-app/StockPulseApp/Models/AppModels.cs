@@ -7,9 +7,18 @@ namespace StockPulseApp.Models
     {
         public int UserId { get; set; }
         public string UserName { get; set; } = string.Empty;
-        public string Role { get; set; } = string.Empty; // Admin veya User
+        public string Role { get; init; } = string.Empty;
         public string FullName { get; set; } = string.Empty;
+        public bool IsAdmin => Role == "Admin";
+        public bool HasApplicationAccess => IsAdmin || Role == "User";
     }
+
+    public record LookupItem(int Id, string Name);
+
+    public record NewProduct(string Sku, string Name, int CategoryId, int SupplierId,
+        decimal UnitPrice, decimal UnitCost, int StockQty, int CriticalStock);
+
+    public record SaleReportRow(int SaleId, DateTime SaleDate, string Seller, long Quantity, decimal TotalAmount);
 
     public class ProductView
     {
@@ -19,7 +28,7 @@ namespace StockPulseApp.Models
         public string CategoryName { get; set; } = string.Empty;
         public string SupplierName { get; set; } = string.Empty;
         public decimal UnitPrice { get; set; }
-        public decimal UnitCost { get; set; }
+        public decimal? UnitCost { get; set; }
         public int StockQty { get; set; }
         public int CriticalStock { get; set; }
         public bool IsActive { get; set; }
@@ -39,25 +48,25 @@ namespace StockPulseApp.Models
     public class ForecastItem
     {
         [JsonPropertyName("product_id")]
-        public int ProductId { get; set; }
+        public required int ProductId { get; set; }
         [JsonPropertyName("product_name")]
-        public string ProductName { get; set; } = string.Empty;
+        public required string ProductName { get; set; }
         [JsonPropertyName("estimated_daily_demand")]
-        public decimal EstimateDailyDemand { get; set; }
+        public required double EstimatedDailyDemand { get; set; }
         [JsonPropertyName("estimated_stockout_date")]
-        public string? EstimateStockoutDate { get; set; }
+        public required DateOnly? EstimatedStockoutDate { get; set; }
         [JsonPropertyName("estimated_days_left")]
-        public decimal? EstimatedDaysLeft { get; set; }
+        public required double? EstimatedDaysLeft { get; set; }
         [JsonPropertyName("recommended_order_qty")]
-        public int RecommendedOrderQty { get; set; }
+        public required int RecommendedOrderQty { get; set; }
         [JsonPropertyName("risk_level")]
-        public string RiskLevel { get; set; } = string.Empty;
+        public required string RiskLevel { get; set; }
+    }
 
-        //talep sıfırsa kalan gün ve tarih için "-" göster
-        public string DaysLeftDisplay => EstimatedDaysLeft.HasValue ? EstimatedDaysLeft.Value.ToString("N1") : "-";
-
-        public string StockoutDateDisplay => string.IsNullOrWhiteSpace(EstimateStockoutDate) ? "-" : EstimateStockoutDate;
-
+    public class HealthResponse
+    {
+        [JsonPropertyName("status")]
+        public required string Status { get; set; }
     }
     
     public class ChatRequest
@@ -69,12 +78,12 @@ namespace StockPulseApp.Models
     public class ChatResponse
     {
         [JsonPropertyName("answer")]
-        public string Answer { get; set; } = string.Empty;
+        public required string Answer { get; set; }
     }
 
     public class ApiErrorResponse
     {
         [JsonPropertyName("detail")]
-        public object? Detail {  get; set; }
+        public required string Detail { get; set; }
     }
 }

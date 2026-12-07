@@ -11,7 +11,7 @@ public class DatabaseService
     public DatabaseService(string? connectionString = null)
     {
         _connectionString = connectionString
-            ?? @"Server=(local)\SQLEXPRESS;Database=StockPulseAI;Integrated Security=True;TrustServerCertificate=True;";
+            ?? @"Server=DENIZ\SQLEXPRESS;Database=StockPulseAI;Integrated Security=True;TrustServerCertificate=True;";
     }
 
     public static string ComputeSha256(string input)
@@ -48,7 +48,7 @@ public class DatabaseService
         };
     }
 
-    public List<ProductView> GetProducts(bool onlyActive = false)
+    public List<ProductView> GetProducts(int userId, bool onlyActive = false)
     {
         var list = new List<ProductView>();
 
@@ -56,16 +56,18 @@ public class DatabaseService
             SELECT
                 p.ProductId, p.Sku, p.ProductName,
                 c.CategoryName, s.SupplierName,
-                p.UnitPrice, p.UnitCost,
+                p.UnitPrice, CASE WHEN u.Role COLLATE Latin1_General_100_BIN2 = N'Admin' THEN p.UnitCost END,
                 p.StockQty, p.CriticalStock, p.IsActive
             FROM dbo.Products p
             INNER JOIN dbo.Categories c ON c.CategoryId = p.CategoryId
             INNER JOIN dbo.Suppliers  s ON s.SupplierId = p.SupplierId
+            INNER JOIN dbo.Users u ON u.UserId = @UserId AND u.Role COLLATE Latin1_General_100_BIN2 IN (N'Admin', N'User')
             " + (onlyActive ? "WHERE p.IsActive = 1 " : "") + @"
             ORDER BY p.ProductId;";
 
         using var conn = new SqlConnection(_connectionString);
         using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@UserId", userId);
         conn.Open();
 
         using var reader = cmd.ExecuteReader();
@@ -79,7 +81,7 @@ public class DatabaseService
                 CategoryName = reader.GetString(3),
                 SupplierName = reader.GetString(4),
                 UnitPrice = reader.GetDecimal(5),
-                UnitCost = reader.GetDecimal(6),
+                UnitCost = reader.IsDBNull(6) ? null : reader.GetDecimal(6),
                 StockQty = reader.GetInt32(7),
                 CriticalStock = reader.GetInt32(8),
                 IsActive = reader.GetBoolean(9)
@@ -87,6 +89,91 @@ public class DatabaseService
         }
 
         return list;
+    }
+
+    public (List<LookupItem> Categories, List<LookupItem> Suppliers) GetProductLookups(int userId)
+    {
+        using var conn = new SqlConnection(_connectionString);
+        conn.Open();
+        EnsureAdmin(conn, userId);
+
+        return (
+            ReadLookup(conn, "SELECT CategoryId, CategoryName FROM dbo.Categories ORDER BY CategoryName;"),
+            ReadLookup(conn, "SELECT SupplierId, SupplierName FROM dbo.Suppliers ORDER BY SupplierName;"));
+    }
+
+    private static List<LookupItem> ReadLookup(SqlConnection conn, string sql)
+    {
+        using var cmd = new SqlCommand(sql, conn);
+        using var reader = cmd.ExecuteReader();
+        var items = new List<LookupItem>();
+        while (reader.Read())
+            items.Add(new LookupItem(reader.GetInt32(0), reader.GetString(1)));
+        return items;
+    }
+
+    public void CreateProduct(int userId, NewProduct product)
+    {
+        using var conn = new SqlConnection(_connectionString);
+        conn.Open();
+        EnsureAdmin(conn, userId);
+
+        const string sql = @"
+            INSERT INTO dbo.Products
+                (Sku, ProductName, CategoryId, SupplierId, UnitPrice, UnitCost, StockQty, CriticalStock, IsActive)
+            VALUES (@Sku, @Name, @CategoryId, @SupplierId, @UnitPrice, @UnitCost, @StockQty, @CriticalStock, 1);";
+        using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@Sku", product.Sku);
+        cmd.Parameters.AddWithValue("@Name", product.Name);
+        cmd.Parameters.AddWithValue("@CategoryId", product.CategoryId);
+        cmd.Parameters.AddWithValue("@SupplierId", product.SupplierId);
+        cmd.Parameters.AddWithValue("@UnitPrice", product.UnitPrice);
+        cmd.Parameters.AddWithValue("@UnitCost", product.UnitCost);
+        cmd.Parameters.AddWithValue("@StockQty", product.StockQty);
+        cmd.Parameters.AddWithValue("@CriticalStock", product.CriticalStock);
+
+        try
+        {
+            cmd.ExecuteNonQuery();
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627)
+        {
+            throw new InvalidOperationException("Bu SKU ile kayıtlı bir ürün zaten var.", ex);
+        }
+    }
+
+    public List<SaleReportRow> GetSalesReport(int userId)
+    {
+        using var conn = new SqlConnection(_connectionString);
+        conn.Open();
+        EnsureAdmin(conn, userId);
+
+        const string sql = @"
+            SELECT s.SaleId, s.SaleDate, u.FullName, SUM(CAST(i.Quantity AS bigint)), s.TotalAmount
+            FROM dbo.Sales s
+            INNER JOIN dbo.Users u ON u.UserId = s.UserId
+            INNER JOIN dbo.SaleItems i ON i.SaleId = s.SaleId
+            GROUP BY s.SaleId, s.SaleDate, u.FullName, s.TotalAmount
+            ORDER BY s.SaleDate DESC, s.SaleId DESC;";
+        using var cmd = new SqlCommand(sql, conn);
+        using var reader = cmd.ExecuteReader();
+        var report = new List<SaleReportRow>();
+        while (reader.Read())
+        {
+            var saleDate = DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc);
+            report.Add(new SaleReportRow(reader.GetInt32(0), saleDate.ToLocalTime(),
+                reader.GetString(2), reader.GetInt64(3), reader.GetDecimal(4)));
+        }
+        return report;
+    }
+
+    private static void EnsureAdmin(SqlConnection conn, int userId)
+    {
+        using var cmd = new SqlCommand(
+            "SELECT Role FROM dbo.Users WHERE UserId = @UserId;", conn);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        if (cmd.ExecuteScalar() is not "Admin")
+            throw new InvalidOperationException("Bu işlem için yönetici yetkisi gerekir.");
     }
 
     /// <summary>
@@ -110,7 +197,7 @@ public class DatabaseService
             {
                 ProductId = g.Key,
                 ProductName = g.First().ProductName,
-                TotalQty = g.Sum(x => x.Quantity)
+                TotalQty = g.Sum(x => (long)x.Quantity)
             })
             .ToList();
 
@@ -126,21 +213,26 @@ public class DatabaseService
             const string updateStockSql = @"
                 UPDATE dbo.Products
                 SET StockQty = StockQty - @Qty
-                WHERE ProductId = @ProductId AND StockQty >= @Qty;";
+                OUTPUT INSERTED.UnitPrice
+                WHERE ProductId = @ProductId AND IsActive = 1 AND StockQty >= @Qty;";
 
+            var currentPrices = new Dictionary<int, decimal>();
             foreach (var req in groupedQuantities)
             {
                 using var stockCmd = new SqlCommand(updateStockSql, conn, tx);
                 stockCmd.Parameters.AddWithValue("@ProductId", req.ProductId);
                 stockCmd.Parameters.AddWithValue("@Qty", req.TotalQty);
 
-                int affected = stockCmd.ExecuteNonQuery();
-                if (affected == 0)
+                if (stockCmd.ExecuteScalar() is not decimal currentPrice)
                 {
                     throw new InvalidOperationException(
-                        $"'{req.ProductName}' ürünü için stok yetersiz (istenen toplam: {req.TotalQty} adet). Satış işlemi geri alındı.");
+                        $"'{req.ProductName}' satışa kapalı veya stoğu yetersiz (istenen toplam: {req.TotalQty} adet). Satış işlemi geri alındı.");
                 }
+                currentPrices.Add(req.ProductId, currentPrice);
             }
+
+            if (items.Any(item => item.UnitPrice != currentPrices[item.ProductId]))
+                throw new InvalidOperationException("Sepetteki bir ürünün fiyatı değişti. Ürünü sepetten çıkarıp güncel fiyatıyla yeniden ekleyin.");
 
             // 2. Satış başlığını UTC tarihle ekle
             const string insertSaleSql = @"
@@ -176,7 +268,8 @@ public class DatabaseService
         }
         catch
         {
-            tx.Rollback();
+            if (tx.Connection is not null)
+                tx.Rollback();
             throw;
         }
     }
