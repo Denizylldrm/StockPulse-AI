@@ -20,6 +20,18 @@ namespace StockPulseApp.Models
 
     public record SaleReportRow(int SaleId, DateTime SaleDate, string Seller, long Quantity, decimal TotalAmount);
 
+    public record UserManagementRow(int UserId, string Username, string FullName, string Role);
+
+    public class RestockItem
+    {
+        public int ProductId { get; set; }
+        public string Sku { get; set; } = string.Empty;
+        public string ProductName { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+        public decimal UnitCost { get; set; }
+        public decimal LineTotal => Quantity * UnitCost;
+    }
+
     public class ProductView
     {
         public int ProductId { get; set; }
@@ -30,7 +42,7 @@ namespace StockPulseApp.Models
         public decimal UnitPrice { get; set; }
         public decimal? UnitCost { get; set; }
         public int StockQty { get; set; }
-        public int CriticalStock { get; set; }
+        public int? CriticalStock { get; set; }
         public bool IsActive { get; set; }
     }
 

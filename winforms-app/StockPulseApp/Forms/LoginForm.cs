@@ -15,18 +15,21 @@ public partial class LoginForm : Form
 
         AcceptButton = btnLogin;
         btnLogin.Click += BtnLogin_Click;
+        btnRegister.Click += BtnRegister_Click;
+        chkShowPassword.CheckedChanged += (_, _) =>
+            txtPassword.UseSystemPasswordChar = !chkShowPassword.Checked;
     }
 
     private void BtnLogin_Click(object? sender, EventArgs e)
     {
-        lblError.Text = string.Empty;
+        ShowStatus(string.Empty, isError: true);
 
         string username = txtUsername.Text.Trim();
         string password = txtPassword.Text;
 
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
         {
-            lblError.Text = "Kullanıcı adı ve parola boş bırakılamaz.";
+            ShowStatus("Kullanıcı adı ve parola boş bırakılamaz.", isError: true);
             return;
         }
 
@@ -35,13 +38,13 @@ public partial class LoginForm : Form
             var user = _dbService.Authenticate(username, password);
             if (user == null)
             {
-                lblError.Text = "Kullanıcı adı veya parola hatalı.";
+                ShowStatus("Kullanıcı adı veya parola hatalı.", isError: true);
                 return;
             }
 
             if (!user.HasApplicationAccess)
             {
-                lblError.Text = "Hesabınıza geçerli bir rol atanmadı.";
+                ShowStatus("Hesabınıza geçerli bir rol atanmadı.", isError: true);
                 return;
             }
 
@@ -52,10 +55,29 @@ public partial class LoginForm : Form
         catch (Microsoft.Data.SqlClient.SqlException)
         {
             MessageBox.Show(
-                "StockPulseAI veritabanına erişilemiyor. DENIZ\\SQLEXPRESS örneğinin çalıştığını ve Windows hesabınızın erişimi olduğunu kontrol edin.",
+                this,
+                "StockPulseAI veritabanına erişilemiyor. (local)\\SQLEXPRESS servisinin çalıştığını ve Windows hesabınızın erişimi olduğunu kontrol edin.",
                 "Bağlantı Hatası",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
+    }
+
+    private void BtnRegister_Click(object? sender, EventArgs e)
+    {
+        using var registerForm = new RegisterForm(_dbService);
+        if (registerForm.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(registerForm.CreatedUsername))
+        {
+            txtUsername.Text = registerForm.CreatedUsername;
+            txtPassword.Clear();
+            ShowStatus("Hesabınız oluşturuldu! Parolanızı girerek giriş yapabilirsiniz.", isError: false);
+            txtPassword.Focus();
+        }
+    }
+
+    private void ShowStatus(string message, bool isError)
+    {
+        lblError.ForeColor = isError ? UiTheme.AccentRed : UiTheme.AccentEmerald;
+        lblError.Text = message;
     }
 }

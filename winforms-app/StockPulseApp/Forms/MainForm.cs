@@ -4,6 +4,9 @@ using StockPulseApp.Services;
 
 namespace StockPulseApp.Forms;
 
+/// <summary>
+/// Yönetici (Admin) Paneli: Ürün/Stok yönetimi, maliyetten stok yenileme, AI tahminleri, tehlike listesi, stok sohbeti ve kullanıcı yetki yönetimi.
+/// </summary>
 public partial class MainForm : Form
 {
     private readonly UserSession _session;
@@ -11,16 +14,18 @@ public partial class MainForm : Form
     private readonly ApiService _apiService;
 
     private List<ProductView> _allProducts = new();
-    private readonly BindingList<CartItem> _cart = new();
+    private List<UserManagementRow> _allUsers = new();
+    private readonly BindingList<RestockItem> _restockList = new();
     private readonly ToolTip _toolTip;
+    private readonly Button[] _navButtons;
     private int _inventoryVersion;
 
     public bool IsLogoutRequested { get; private set; }
 
     public MainForm(UserSession session, DatabaseService dbService, ApiService apiService)
     {
-        if (!session.HasApplicationAccess)
-            throw new UnauthorizedAccessException("Hesabınıza geçerli bir rol atanmadı.");
+        if (!session.IsAdmin)
+            throw new UnauthorizedAccessException("Yönetici paneline erişmek için yönetici yetkisi gerekir.");
 
         InitializeComponent();
 
@@ -28,18 +33,17 @@ public partial class MainForm : Form
         _dbService = dbService;
         _apiService = apiService;
         _toolTip = new ToolTip(components ??= new Container());
+        _navButtons = new[] { btnNavProducts, btnNavRestock, btnNavForecasts, btnNavDanger, btnNavChat, btnNavUsers };
 
-        string roleName = _session.IsAdmin ? "Yönetici" : "Satış";
-        Text = $"StockPulse AI - {_session.FullName} ({roleName})";
-        lblUserInfo.Text = $"{_session.FullName} ({roleName})";
+        Text = $"StockPulse AI — Yönetici Paneli ({_session.FullName})";
+        lblUserInfo.Text = $"{_session.FullName} (Yönetici)";
 
-        // Uygulama erişimi olan iki rol de tüm sekmeleri kullanabilir.
-        btnAddProduct.Visible = btnAddProduct.Enabled = _session.IsAdmin;
-        btnSalesReport.Visible = btnSalesReport.Enabled = _session.IsAdmin;
+        UiTheme.HideTabHeaders(tabControlMain);
+        UiTheme.StyleSidebarButtons(_navButtons, btnNavProducts, UiTheme.SidebarActive);
 
         ConfigureGrids();
-        cmbSaleProduct.DisplayMember = nameof(ProductView.ProductName);
-        cmbSaleProduct.ValueMember = nameof(ProductView.ProductId);
+        cmbRestockProduct.DisplayMember = nameof(ProductView.ProductName);
+        cmbRestockProduct.ValueMember = nameof(ProductView.ProductId);
         BindEvents();
     }
 
@@ -48,13 +52,28 @@ public partial class MainForm : Form
         Load += MainForm_Load;
         btnLogout.Click += (_, _) => { IsLogoutRequested = true; Close(); };
 
-        // Sekme geçişinde AI verilerini otomatik yükle
-        tabControlMain.SelectedIndexChanged += async (_, _) =>
+        // Sol menü navigasyonu
+        btnNavProducts.Click += (_, _) => SwitchSection(tabPage1, btnNavProducts);
+        btnNavRestock.Click += (_, _) => SwitchSection(tabPage2, btnNavRestock);
+        btnNavForecasts.Click += async (_, _) =>
         {
-            if (tabControlMain.SelectedTab == tabPage3)
-                await LoadForecastsAsync();
-            else if (tabControlMain.SelectedTab == tabPage4)
-                await LoadDangerListAsync();
+            SwitchSection(tabPage3, btnNavForecasts);
+            await LoadForecastsAsync();
+        };
+        btnNavDanger.Click += async (_, _) =>
+        {
+            SwitchSection(tabPage4, btnNavDanger);
+            await LoadDangerListAsync();
+        };
+        btnNavChat.Click += (_, _) =>
+        {
+            SwitchSection(tabPage5, btnNavChat);
+            txtChatInput.Focus();
+        };
+        btnNavUsers.Click += (_, _) =>
+        {
+            SwitchSection(tabPage6, btnNavUsers);
+            LoadUsers();
         };
 
         // Ürün ve Stok
@@ -63,13 +82,13 @@ public partial class MainForm : Form
         btnAddProduct.Click += (_, _) => AddProduct();
         btnSalesReport.Click += (_, _) => ShowSalesReport();
 
-        // Satış
-        cmbSaleProduct.SelectedIndexChanged += (_, _) => UpdateSelectedProductPreview();
-        nudQuantity.ValueChanged += (_, _) => UpdateSelectedProductPreview();
-        btnAddToCart.Click += BtnAddToCart_Click;
-        btnRemoveItem.Click += BtnRemoveItem_Click;
-        btnClearCart.Click += (_, _) => { _cart.Clear(); UpdateCartTotal(); };
-        btnCompleteSale.Click += BtnCompleteSale_Click;
+        // Stok Yenileme (Maliyetten Alım)
+        cmbRestockProduct.SelectedIndexChanged += (_, _) => UpdateSelectedRestockPreview();
+        nudRestockQuantity.ValueChanged += (_, _) => UpdateSelectedRestockPreview();
+        btnAddToRestock.Click += BtnAddToRestock_Click;
+        btnRemoveRestockItem.Click += BtnRemoveRestockItem_Click;
+        btnClearRestock.Click += (_, _) => { _restockList.Clear(); UpdateRestockTotal(); };
+        btnCompleteRestock.Click += BtnCompleteRestock_Click;
 
         // Tahmin ve Tehlike Listesi
         btnRefreshForecasts.Click += async (_, _) => await LoadForecastsAsync();
@@ -77,6 +96,9 @@ public partial class MainForm : Form
 
         // Stok Sohbeti
         btnSendChat.Click += async (_, _) => await SendChatMessageAsync();
+        btnPromptDanger.Click += async (_, _) => await AskPresetPromptAsync(btnPromptDanger.Text);
+        btnPromptSummary.Click += async (_, _) => await AskPresetPromptAsync(btnPromptSummary.Text);
+        btnPromptOrder.Click += async (_, _) => await AskPresetPromptAsync(btnPromptOrder.Text);
         txtChatInput.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -85,12 +107,30 @@ public partial class MainForm : Form
                 await SendChatMessageAsync();
             }
         };
+
+        // Kullanıcı Yönetimi
+        txtUserSearch.TextChanged += (_, _) => FilterUsers();
+        btnRefreshUsers.Click += (_, _) => LoadUsers();
+        dgvUsers.SelectionChanged += (_, _) => UpdateUserActionButtons();
+        btnMakeAdmin.Click += (_, _) => ChangeSelectedUserRole("Admin");
+        btnMakeUser.Click += (_, _) => ChangeSelectedUserRole("User");
+    }
+
+    private void SwitchSection(TabPage page, Button navButton)
+    {
+        tabControlMain.SelectedTab = page;
+        UiTheme.StyleSidebarButtons(_navButtons, navButton, UiTheme.SidebarActive);
     }
 
     private async void MainForm_Load(object? sender, EventArgs e)
     {
         LoadProducts();
-        AppendChatLine("Sistem", "Genel özet için stok durumu, satış hızı, tükenme tarihi veya tehlike listesi yazabilirsiniz. Belirli bir ürün için ürün adını ya da SKU kodunu kullanın.", Color.DimGray);
+        LoadUsers();
+        AppendChatLine(
+            "Sistem",
+            "Genel özet için stok durumu, satış hızı, tükenme tarihi veya tehlike listesi yazabilirsiniz. Belirli bir ürün için ürün adını ya da SKU kodunu kullanın.",
+            UiTheme.TextSecondary);
+
         bool online = await _apiService.CheckHealthAsync();
         if (!IsDisposed && lblApiStatus.Text == "API: Kontrol ediliyor…")
             SetApiStatus(online, online ? null : "Yapay zekâ servisini 127.0.0.1:8000 adresinde başlatıp tekrar deneyin.");
@@ -104,19 +144,33 @@ public partial class MainForm : Form
         try
         {
             _allProducts = _dbService.GetProducts(_session.UserId);
+            UpdateInventoryKpis();
             FilterProducts();
 
-            int? selectedId = (cmbSaleProduct.SelectedItem as ProductView)?.ProductId;
-            cmbSaleProduct.DataSource = _allProducts.Where(p => p.IsActive).ToList();
-            if (selectedId.HasValue && _allProducts.Any(p => p.ProductId == selectedId && p.IsActive))
-                cmbSaleProduct.SelectedValue = selectedId.Value;
+            int? selectedId = (cmbRestockProduct.SelectedItem as ProductView)?.ProductId;
+            cmbRestockProduct.DataSource = _allProducts.ToList();
+            if (selectedId.HasValue && _allProducts.Any(p => p.ProductId == selectedId))
+                cmbRestockProduct.SelectedValue = selectedId.Value;
 
-            UpdateSelectedProductPreview();
+            UpdateSelectedRestockPreview();
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Ürünler yüklenirken hata oluştu:\n{ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, $"Ürünler yüklenirken hata oluştu:\n{ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private void UpdateInventoryKpis()
+    {
+        int totalProducts = _allProducts.Count;
+        int activeProducts = _allProducts.Count(p => p.IsActive);
+        int criticalCount = _allProducts.Count(p => p.CriticalStock.HasValue && p.StockQty <= p.CriticalStock.Value);
+        long totalStock = _allProducts.Sum(p => (long)p.StockQty);
+
+        lblKpiTotalValue.Text = totalProducts.ToString("N0");
+        lblKpiActiveValue.Text = activeProducts.ToString("N0");
+        lblKpiCriticalValue.Text = criticalCount.ToString("N0");
+        lblKpiStockValue.Text = totalStock.ToString("N0");
     }
 
     private void FilterProducts()
@@ -127,79 +181,22 @@ public partial class MainForm : Form
             : _allProducts.Where(p =>
                 p.Sku.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                 p.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                p.CategoryName.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+                p.CategoryName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                p.SupplierName.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     private void AddProduct()
     {
-        if (!RequireAdminAccess("Ürün Ekle", "Ürün eklemek için yönetici yetkisi gerekir."))
-            return;
-
         try
         {
             var (categories, suppliers) = _dbService.GetProductLookups(_session.UserId);
             if (categories.Count == 0 || suppliers.Count == 0)
             {
-                MessageBox.Show("Ürün eklemek için en az bir kategori ve tedarikçi kaydı gerekir.", "Ürün Ekle");
+                MessageBox.Show(this, "Ürün eklemek için en az bir kategori ve tedarikçi kaydı gerekir.", "Ürün Ekle", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
-            using var dialog = new Form
-            {
-                Text = "Ürün Ekle", StartPosition = FormStartPosition.CenterParent,
-                FormBorderStyle = FormBorderStyle.FixedDialog, AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimizeBox = false, MaximizeBox = false
-            };
-            var fields = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Padding = new Padding(12) };
-            dialog.Controls.Add(fields);
-
-            var sku = new TextBox { MaxLength = 50, Width = 230 };
-            var name = new TextBox { MaxLength = 150, Width = 230 };
-            var category = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230,
-                DisplayMember = nameof(LookupItem.Name), DataSource = categories };
-            var supplier = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230,
-                DisplayMember = nameof(LookupItem.Name), DataSource = suppliers };
-            const decimal maxPrice = 9999999999999999.99m;
-            var price = new NumericUpDown { Maximum = maxPrice, DecimalPlaces = 2, Width = 230 };
-            var cost = new NumericUpDown { Maximum = maxPrice, DecimalPlaces = 2, Width = 230 };
-            var stock = new NumericUpDown { Maximum = int.MaxValue, Width = 230 };
-            var critical = new NumericUpDown { Maximum = int.MaxValue, Width = 230 };
-            (string Title, Control Input)[] inputs =
-            {
-                ("SKU", sku), ("Ürün adı", name), ("Kategori", category), ("Tedarikçi", supplier),
-                ("Satış fiyatı (₺)", price), ("Birim maliyet (₺)", cost), ("Mevcut stok", stock), ("Kritik stok eşiği", critical)
-            };
-            foreach (var (title, input) in inputs)
-            {
-                fields.Controls.Add(new Label { Text = title, AutoSize = true, Anchor = AnchorStyles.Left });
-                fields.Controls.Add(input);
-            }
-
-            var save = new Button { Text = "Kaydet", Anchor = AnchorStyles.Right };
-            fields.Controls.Add(save, 1, inputs.Length);
-            dialog.AcceptButton = save;
-            save.Click += (_, _) =>
-            {
-                if (string.IsNullOrWhiteSpace(sku.Text) || string.IsNullOrWhiteSpace(name.Text))
-                {
-                    MessageBox.Show(dialog, "SKU ve ürün adını girin.", "Eksik Bilgi");
-                    return;
-                }
-
-                var product = new NewProduct(sku.Text.Trim(), name.Text.Trim(),
-                    ((LookupItem)category.SelectedItem!).Id, ((LookupItem)supplier.SelectedItem!).Id,
-                    decimal.Round(price.Value, 2), decimal.Round(cost.Value, 2), (int)stock.Value, (int)critical.Value);
-                try
-                {
-                    _dbService.CreateProduct(_session.UserId, product);
-                    dialog.DialogResult = DialogResult.OK;
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(dialog, ex.Message, "Ürün Kaydedilemedi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-            };
-
+            using var dialog = new AddProductForm(_dbService, _session.UserId, categories, suppliers);
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
                 _inventoryVersion++;
@@ -215,30 +212,10 @@ public partial class MainForm : Form
 
     private void ShowSalesReport()
     {
-        if (!RequireAdminAccess("Satış Raporu", "Satış raporunu görüntülemek için yönetici yetkisi gerekir."))
-            return;
-
         try
         {
             var sales = _dbService.GetSalesReport(_session.UserId);
-            using var dialog = new Form { Text = "Satış Raporu", StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(680, 370), MinimizeBox = false };
-            var grid = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AutoGenerateColumns = false,
-                AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false };
-            grid.Columns.AddRange(
-                new DataGridViewTextBoxColumn { HeaderText = "Satış No", DataPropertyName = nameof(SaleReportRow.SaleId) },
-                new DataGridViewTextBoxColumn { HeaderText = "Tarih", DataPropertyName = nameof(SaleReportRow.SaleDate),
-                    Width = 145, DefaultCellStyle = { Format = "g" } },
-                new DataGridViewTextBoxColumn { HeaderText = "Satışı Yapan", DataPropertyName = nameof(SaleReportRow.Seller),
-                    AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill },
-                new DataGridViewTextBoxColumn { HeaderText = "Adet", DataPropertyName = nameof(SaleReportRow.Quantity) },
-                new DataGridViewTextBoxColumn { HeaderText = "Tutar (₺)", DataPropertyName = nameof(SaleReportRow.TotalAmount),
-                    DefaultCellStyle = { Format = "N2" } });
-            grid.DataSource = sales;
-            dialog.Controls.Add(grid);
-            dialog.Controls.Add(new Label { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft,
-                Text = sales.Count == 0 ? "Satış kaydı bulunamadı."
-                    : $"Satış sayısı: {sales.Count:N0}   Toplam adet: {sales.Sum(s => s.Quantity):N0}   Toplam tutar: {sales.Sum(s => s.TotalAmount):N2} ₺" });
+            using var dialog = new SalesReportForm(sales);
             dialog.ShowDialog(this);
         }
         catch (Exception ex)
@@ -247,88 +224,91 @@ public partial class MainForm : Form
         }
     }
 
-    private bool RequireAdminAccess(string title, string message)
-    {
-        if (_session.IsAdmin)
-            return true;
-
-        MessageBox.Show(this, message, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
-        return false;
-    }
-
     // -------------------------------------------------------------------------
-    // 2. SATIŞ
+    // 2. STOK YENİLEME (MALİYET FİYATINDAN ALIM)
     // -------------------------------------------------------------------------
-    private void UpdateSelectedProductPreview()
+    private void UpdateSelectedRestockPreview()
     {
-        if (cmbSaleProduct.SelectedItem is ProductView p)
+        if (cmbRestockProduct.SelectedItem is ProductView p)
         {
-            int qty = (int)nudQuantity.Value;
-            lblUnitPrice.Text = $"Fiyat: {p.UnitPrice:N2} ₺\nStok: {p.StockQty}";
-            lblLineTotal.Text = $"Tutar: {p.UnitPrice * qty:N2} ₺";
+            int qty = (int)nudRestockQuantity.Value;
+            decimal unitCost = p.UnitCost ?? 0m;
+            int critical = p.CriticalStock ?? 0;
+
+            lblUnitCostPreview.Text = $"Birim Maliyet: {unitCost:N2} ₺\r\nMevcut Stok: {p.StockQty:N0} • Eşik: {critical:N0}";
+            lblRestockLineTotal.Text = $"Alım Maliyeti:\r\n{unitCost * qty:N2} ₺";
         }
         else
         {
-            lblUnitPrice.Text = "Fiyat: 0,00 ₺";
-            lblLineTotal.Text = "Tutar: 0,00 ₺";
+            lblUnitCostPreview.Text = "Birim Maliyet: 0,00 ₺\r\nMevcut Stok: 0 • Eşik: 0";
+            lblRestockLineTotal.Text = "Alım Maliyeti:\r\n0,00 ₺";
         }
     }
 
-    private void BtnAddToCart_Click(object? sender, EventArgs e)
+    private void BtnAddToRestock_Click(object? sender, EventArgs e)
     {
-        if (cmbSaleProduct.SelectedItem is not ProductView p)
+        if (cmbRestockProduct.SelectedItem is not ProductView p)
         {
-            MessageBox.Show("Lütfen bir ürün seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Lütfen bir ürün seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
-        _cart.Add(new CartItem
+        _restockList.Add(new RestockItem
         {
             ProductId = p.ProductId,
             Sku = p.Sku,
             ProductName = p.ProductName,
-            Quantity = (int)nudQuantity.Value,
-            UnitPrice = p.UnitPrice
+            Quantity = (int)nudRestockQuantity.Value,
+            UnitCost = p.UnitCost ?? 0m
         });
 
-        nudQuantity.Value = 1;
-        UpdateCartTotal();
+        nudRestockQuantity.Value = 1;
+        UpdateRestockTotal();
     }
 
-    private void BtnRemoveItem_Click(object? sender, EventArgs e)
+    private void BtnRemoveRestockItem_Click(object? sender, EventArgs e)
     {
-        if (dgvCart.CurrentRow?.DataBoundItem is CartItem item)
+        if (dgvRestock.CurrentRow?.DataBoundItem is RestockItem item)
         {
-            _cart.Remove(item);
-            UpdateCartTotal();
+            _restockList.Remove(item);
+            UpdateRestockTotal();
         }
     }
 
-    private void UpdateCartTotal()
+    private void UpdateRestockTotal()
     {
-        lblSaleTotal.Text = $"Satış Toplamı: {_cart.Sum(i => i.LineTotal):N2} ₺";
+        lblRestockTotal.Text = $"Toplam Maliyet: {_restockList.Sum(i => i.LineTotal):N2} ₺";
     }
 
-    private void BtnCompleteSale_Click(object? sender, EventArgs e)
+    private void BtnCompleteRestock_Click(object? sender, EventArgs e)
     {
-        if (_cart.Count == 0)
+        if (_restockList.Count == 0)
         {
-            MessageBox.Show("Sepetiniz boş. Önce ürün ekleyin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Stok yenileme listeniz boş. Önce ürün ekleyin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
+        long totalAddedQty = _restockList.Sum(i => (long)i.Quantity);
+        decimal totalCost = _restockList.Sum(i => i.LineTotal);
+
         try
         {
-            int saleId = _dbService.CreateSale(_session.UserId, _cart.ToList());
+            _dbService.RestockProducts(_session.UserId, _restockList.ToList());
             _inventoryVersion++;
-            _cart.Clear();
-            UpdateCartTotal();
+            _restockList.Clear();
+            UpdateRestockTotal();
             LoadProducts();
-            MessageBox.Show($"Satış #{saleId} başarıyla kaydedildi ve stoklar güncellendi.", "Satış Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+            MessageBox.Show(
+                this,
+                $"Stok yenileme tamamlandı! Toplam {totalAddedQty:N0} adet ürün (Toplam Maliyet: {totalCost:N2} ₺) stoklara eklendi.",
+                "Stok Yenileme Başarılı",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Satış Gerçekleştirilemedi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, ex.Message, "Stok Yenileme Gerçekleştirilemedi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             LoadProducts();
         }
     }
@@ -338,25 +318,49 @@ public partial class MainForm : Form
     // -------------------------------------------------------------------------
     private void SetApiStatus(bool online, string? detail = null)
     {
-        lblApiStatus.Text = online ? "API: Çevrimiçi" : "API: Servis sorunu";
-        lblApiStatus.ForeColor = online ? Color.ForestGreen : Color.DarkOrange;
+        lblApiStatus.Text = online ? "● API: Çevrimiçi" : "● API: Servis sorunu";
+        lblApiStatus.ForeColor = online ? Color.FromArgb(52, 211, 153) : Color.FromArgb(251, 191, 36);
         _toolTip.SetToolTip(lblApiStatus, detail);
     }
 
-    private Task LoadForecastsAsync() => LoadAnalysisAsync(tabPage3, dgvForecasts, btnRefreshForecasts,
-        lblForecastStatus, _apiService.GetForecastsAsync, "Ürün tahmini bulunamadı.", "{0} ürün için tahmin yüklendi.");
+    private Task LoadForecastsAsync() => LoadAnalysisAsync(
+        tabPage3,
+        dgvForecasts,
+        btnRefreshForecasts,
+        lblForecastStatus,
+        _apiService.GetForecastsAsync,
+        "Ürün tahmini bulunamadı.",
+        data =>
+        {
+            int crit = data.Count(x => x.RiskLevel == "Critical");
+            int warn = data.Count(x => x.RiskLevel == "Warning");
+            int safe = data.Count(x => x.RiskLevel == "Safe");
+            return $"{data.Count} ürün yüklendi  •  Kritik: {crit}  •  Uyarı: {warn}  •  Güvenli: {safe}";
+        });
 
-    private Task LoadDangerListAsync() => LoadAnalysisAsync(tabPage4, dgvDangerList, btnRefreshDanger,
-        lblDangerStatus, _apiService.GetDangerListAsync, "Kritik veya riskli ürün yok.", "{0} ürün kritik veya uyarı düzeyinde.");
+    private Task LoadDangerListAsync() => LoadAnalysisAsync(
+        tabPage4,
+        dgvDangerList,
+        btnRefreshDanger,
+        lblDangerStatus,
+        _apiService.GetDangerListAsync,
+        "Kritik veya riskli ürün yok. Tüm stoklar güvenli düzeyde.",
+        data => $"{data.Count} ürün kritik veya uyarı düzeyinde (servis öncelik sırasıyla listelenir).");
 
-    private async Task LoadAnalysisAsync(TabPage tab, DataGridView grid, Button refresh, Label status,
-        Func<Task<List<ForecastItem>>> getRows, string emptyMessage, string countMessage)
+    private async Task LoadAnalysisAsync(
+        TabPage tab,
+        DataGridView grid,
+        Button refresh,
+        Label status,
+        Func<Task<List<ForecastItem>>> getRows,
+        string emptyMessage,
+        Func<List<ForecastItem>, string> summaryFormatter)
     {
         if (!refresh.Enabled)
             return;
 
         refresh.Enabled = false;
-        status.Text = "Yükleniyor…";
+        status.Text = "Veriler yapay zekâ servisinden yükleniyor…";
         _toolTip.SetToolTip(status, null);
         try
         {
@@ -369,7 +373,7 @@ public partial class MainForm : Form
                 if (version == _inventoryVersion)
                 {
                     grid.DataSource = data;
-                    status.Text = data.Count == 0 ? emptyMessage : string.Format(countMessage, data.Count);
+                    status.Text = data.Count == 0 ? emptyMessage : summaryFormatter(data);
                     SetApiStatus(true);
                     return;
                 }
@@ -382,7 +386,7 @@ public partial class MainForm : Form
             if (!IsDisposed)
             {
                 grid.DataSource = null;
-                status.Text = "Veri alınamadı. Tekrar yenileyin.";
+                status.Text = "Veri alınamadı. Yapay zekâ servisini kontrol edip tekrar yenileyin.";
                 _toolTip.SetToolTip(status, ex.Message);
                 SetApiStatus(false, ex.Message);
             }
@@ -397,12 +401,21 @@ public partial class MainForm : Form
     // -------------------------------------------------------------------------
     // 5. STOK SOHBETİ
     // -------------------------------------------------------------------------
+    private async Task AskPresetPromptAsync(string prompt)
+    {
+        if (!btnSendChat.Enabled)
+            return;
+
+        txtChatInput.Text = prompt;
+        await SendChatMessageAsync();
+    }
+
     private async Task SendChatMessageAsync()
     {
         string question = txtChatInput.Text.Trim();
         if (string.IsNullOrEmpty(question))
         {
-            MessageBox.Show("Lütfen boş olmayan bir soru yazın.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "Lütfen boş olmayan bir soru yazın.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -410,14 +423,14 @@ public partial class MainForm : Form
         txtChatInput.Enabled = false;
         txtChatInput.Clear();
 
-        AppendChatLine(_session.FullName, question, Color.Navy);
+        AppendChatLine(_session.FullName, question, UiTheme.AccentBlue);
 
         try
         {
             string answer = await _apiService.SendChatAsync(question);
             if (!IsDisposed)
             {
-                AppendChatLine("StockPulse AI", answer, Color.DarkGreen);
+                AppendChatLine("StockPulse AI", answer, UiTheme.AccentEmerald);
                 SetApiStatus(true);
             }
         }
@@ -425,7 +438,7 @@ public partial class MainForm : Form
         {
             if (!IsDisposed)
             {
-                AppendChatLine("Sistem", ex.Message, Color.Firebrick);
+                AppendChatLine("Sistem", ex.Message, UiTheme.AccentRed);
                 txtChatInput.Text = question;
                 SetApiStatus(false, ex.Message);
             }
@@ -449,92 +462,270 @@ public partial class MainForm : Form
         rtbChatHistory.SelectionFont = new Font(rtbChatHistory.Font, FontStyle.Bold);
         rtbChatHistory.AppendText($"[{DateTime.Now:HH:mm}] {senderName}: ");
 
-        rtbChatHistory.SelectionColor = Color.Black;
+        rtbChatHistory.SelectionColor = UiTheme.TextPrimary;
         rtbChatHistory.SelectionFont = new Font(rtbChatHistory.Font, FontStyle.Regular);
         rtbChatHistory.AppendText(message + Environment.NewLine + Environment.NewLine);
         rtbChatHistory.ScrollToCaret();
     }
 
     // -------------------------------------------------------------------------
-    // TABLO KOLON EŞLEŞTİRMELERİ
+    // 6. KULLANICI VE YETKİ YÖNETİMİ
+    // -------------------------------------------------------------------------
+    private void LoadUsers()
+    {
+        try
+        {
+            int? selectedId = (dgvUsers.CurrentRow?.DataBoundItem as UserManagementRow)?.UserId;
+            _allUsers = _dbService.GetUsers(_session.UserId);
+
+            int adminCount = _allUsers.Count(u => u.Role == "Admin");
+            int userCount = _allUsers.Count - adminCount;
+            lblUsersSummary.Text = $"Toplam {_allUsers.Count:N0} kayıtlı kullanıcı  •  Yönetici (Admin): {adminCount:N0}  •  Standart Kullanıcı (User): {userCount:N0}";
+
+            FilterUsers(selectedId);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Kullanıcılar yüklenirken hata oluştu:\n{ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void FilterUsers(int? preserveUserId = null)
+    {
+        string term = txtUserSearch.Text.Trim();
+        var filtered = string.IsNullOrWhiteSpace(term)
+            ? _allUsers
+            : _allUsers.Where(u =>
+                u.Username.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                u.FullName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                u.Role.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        dgvUsers.DataSource = filtered;
+
+        if (preserveUserId.HasValue)
+        {
+            foreach (DataGridViewRow row in dgvUsers.Rows)
+            {
+                if (row.DataBoundItem is UserManagementRow u && u.UserId == preserveUserId.Value)
+                {
+                    row.Selected = true;
+                    dgvUsers.CurrentCell = row.Cells[0];
+                    break;
+                }
+            }
+        }
+
+        UpdateUserActionButtons();
+    }
+
+    private void UpdateUserActionButtons()
+    {
+        if (dgvUsers.CurrentRow?.DataBoundItem is not UserManagementRow selected)
+        {
+            btnMakeAdmin.Enabled = false;
+            btnMakeUser.Enabled = false;
+            return;
+        }
+
+        btnMakeAdmin.Enabled = selected.Role != "Admin";
+        btnMakeUser.Enabled = selected.Role == "Admin" && selected.UserId != _session.UserId;
+    }
+
+    private void ChangeSelectedUserRole(string newRole)
+    {
+        if (dgvUsers.CurrentRow?.DataBoundItem is not UserManagementRow selected)
+        {
+            MessageBox.Show(this, "Lütfen listeden bir kullanıcı seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (selected.Role == newRole)
+            return;
+
+        string roleLabel = newRole == "Admin" ? "Yönetici (Admin)" : "Standart Kullanıcı (User)";
+        var confirm = MessageBox.Show(
+            this,
+            $"'{selected.FullName}' ({selected.Username}) kullanıcısının rolünü '{roleLabel}' olarak güncellemek istiyor musunuz?",
+            "Yetki Güncelleme Onayı",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+
+        if (confirm != DialogResult.Yes)
+            return;
+
+        try
+        {
+            _dbService.UpdateUserRole(_session.UserId, selected.UserId, newRole);
+            LoadUsers();
+            MessageBox.Show(
+                this,
+                $"'{selected.FullName}' kullanıcısının rolü '{roleLabel}' olarak güncellendi.",
+                "Yetki Güncellendi",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Yetki Güncellenemedi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // TABLO KOLON EŞLEŞTİRMELERİ VE BİÇİMLENDİRME
     // -------------------------------------------------------------------------
     private void ConfigureGrids()
     {
-        dgvProducts.AutoGenerateColumns = false;
+        UiTheme.StyleGrid(dgvProducts);
         dgvProducts.ReadOnly = true;
-        dgvProducts.AllowUserToAddRows = false;
-        dgvProducts.AllowUserToDeleteRows = false;
         dgvProducts.Columns.AddRange(new DataGridViewColumn[]
         {
-            new DataGridViewTextBoxColumn { HeaderText = "SKU", DataPropertyName = "Sku" },
-            new DataGridViewTextBoxColumn { HeaderText = "Ürün Adı", DataPropertyName = "ProductName", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill },
-            new DataGridViewTextBoxColumn { HeaderText = "Kategori", DataPropertyName = "CategoryName" },
-            new DataGridViewTextBoxColumn { HeaderText = "Tedarikçi", DataPropertyName = "SupplierName" },
-            new DataGridViewTextBoxColumn { HeaderText = "Fiyat (₺)", DataPropertyName = "UnitPrice", DefaultCellStyle = { Format = "N2" } },
-            new DataGridViewTextBoxColumn { HeaderText = "Stok", DataPropertyName = "StockQty" },
-            new DataGridViewTextBoxColumn { HeaderText = "Kritik Eşik", DataPropertyName = "CriticalStock" },
-            new DataGridViewCheckBoxColumn { HeaderText = "Aktif", DataPropertyName = "IsActive" }
-        });
-
-        if (_session.IsAdmin)
-        {
-            dgvProducts.Columns.Insert(5, new DataGridViewTextBoxColumn
+            new DataGridViewTextBoxColumn { HeaderText = "SKU", DataPropertyName = nameof(ProductView.Sku), Width = 95 },
+            new DataGridViewTextBoxColumn { HeaderText = "Ürün Adı", DataPropertyName = nameof(ProductView.ProductName), AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill },
+            new DataGridViewTextBoxColumn { HeaderText = "Kategori", DataPropertyName = nameof(ProductView.CategoryName), Width = 165 },
+            new DataGridViewTextBoxColumn { HeaderText = "Tedarikçi", DataPropertyName = nameof(ProductView.SupplierName), Width = 175 },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Fiyat (₺)",
+                DataPropertyName = nameof(ProductView.UnitPrice),
+                Width = 96,
+                DefaultCellStyle = { Format = "N2", Alignment = DataGridViewContentAlignment.MiddleRight }
+            },
+            new DataGridViewTextBoxColumn
             {
                 HeaderText = "Maliyet (₺)",
                 DataPropertyName = nameof(ProductView.UnitCost),
-                DefaultCellStyle = { Format = "N2" }
-            });
-        }
+                Width = 96,
+                DefaultCellStyle = { Format = "N2", Alignment = DataGridViewContentAlignment.MiddleRight }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Stok",
+                DataPropertyName = nameof(ProductView.StockQty),
+                Width = 76,
+                DefaultCellStyle = { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Kritik Eşik",
+                DataPropertyName = nameof(ProductView.CriticalStock),
+                Width = 90,
+                DefaultCellStyle = { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight }
+            },
+            new DataGridViewCheckBoxColumn { HeaderText = "Aktif", DataPropertyName = nameof(ProductView.IsActive), Width = 58 }
+        });
 
-        dgvCart.AutoGenerateColumns = false;
-        dgvCart.AllowUserToAddRows = false;
-        dgvCart.AllowUserToDeleteRows = false;
-        dgvCart.DataSource = _cart;
-        dgvCart.Columns.AddRange(new DataGridViewColumn[]
+        dgvProducts.CellFormatting += (_, e) =>
         {
-            new DataGridViewTextBoxColumn { HeaderText = "SKU", DataPropertyName = "Sku" },
-            new DataGridViewTextBoxColumn { HeaderText = "Ürün Adı", DataPropertyName = "ProductName", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill },
-            new DataGridViewTextBoxColumn { HeaderText = "Miktar", DataPropertyName = "Quantity" },
-            new DataGridViewTextBoxColumn { HeaderText = "Birim Fiyat (₺)", DataPropertyName = "UnitPrice", DefaultCellStyle = { Format = "N2" } },
-            new DataGridViewTextBoxColumn { HeaderText = "Kalem Tutarı (₺)", DataPropertyName = "LineTotal", DefaultCellStyle = { Format = "N2" } }
+            if (e.RowIndex < 0 || dgvProducts.Rows[e.RowIndex].DataBoundItem is not ProductView item)
+                return;
+
+            if (item.CriticalStock.HasValue && item.StockQty <= item.CriticalStock.Value)
+            {
+                e.CellStyle!.BackColor = UiTheme.SoftRedBg;
+                e.CellStyle.ForeColor = UiTheme.SoftRedFg;
+            }
+        };
+
+        UiTheme.StyleGrid(dgvRestock);
+        dgvRestock.ReadOnly = true;
+        dgvRestock.DataSource = _restockList;
+        dgvRestock.Columns.AddRange(new DataGridViewColumn[]
+        {
+            new DataGridViewTextBoxColumn { HeaderText = "SKU", DataPropertyName = nameof(RestockItem.Sku), Width = 110 },
+            new DataGridViewTextBoxColumn { HeaderText = "Ürün Adı", DataPropertyName = nameof(RestockItem.ProductName), AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Alım Adedi",
+                DataPropertyName = nameof(RestockItem.Quantity),
+                Width = 105,
+                DefaultCellStyle = { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Birim Maliyet (₺)",
+                DataPropertyName = nameof(RestockItem.UnitCost),
+                Width = 135,
+                DefaultCellStyle = { Format = "N2", Alignment = DataGridViewContentAlignment.MiddleRight }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Kalem Maliyeti (₺)",
+                DataPropertyName = nameof(RestockItem.LineTotal),
+                Width = 145,
+                DefaultCellStyle = { Format = "N2", Alignment = DataGridViewContentAlignment.MiddleRight }
+            }
         });
 
         SetupForecastColumns(dgvForecasts);
         SetupForecastColumns(dgvDangerList);
+
+        UiTheme.StyleGrid(dgvUsers);
+        dgvUsers.ReadOnly = true;
+        dgvUsers.Columns.AddRange(new DataGridViewColumn[]
+        {
+            new DataGridViewTextBoxColumn { HeaderText = "ID", DataPropertyName = nameof(UserManagementRow.UserId), Width = 75 },
+            new DataGridViewTextBoxColumn { HeaderText = "Kullanıcı Adı", DataPropertyName = nameof(UserManagementRow.Username), Width = 185 },
+            new DataGridViewTextBoxColumn { HeaderText = "Ad Soyad", DataPropertyName = nameof(UserManagementRow.FullName), AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Rol",
+                DataPropertyName = nameof(UserManagementRow.Role),
+                Width = 175,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
+            }
+        });
+
+        dgvUsers.CellFormatting += (_, e) => UiTheme.ApplyRoleCellFormatting(dgvUsers, e);
     }
 
     private static void SetupForecastColumns(DataGridView grid)
     {
-        grid.AutoGenerateColumns = false;
+        UiTheme.StyleGrid(grid);
         grid.ReadOnly = true;
-        grid.AllowUserToAddRows = false;
-        grid.AllowUserToDeleteRows = false;
         grid.Columns.AddRange(new DataGridViewColumn[]
         {
-            new DataGridViewTextBoxColumn { HeaderText = "Ürün ID", DataPropertyName = nameof(ForecastItem.ProductId) },
+            new DataGridViewTextBoxColumn { HeaderText = "Ürün ID", DataPropertyName = nameof(ForecastItem.ProductId), Width = 80 },
             new DataGridViewTextBoxColumn { HeaderText = "Ürün Adı", DataPropertyName = nameof(ForecastItem.ProductName), AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill },
-            new DataGridViewTextBoxColumn { HeaderText = "Günlük Talep", DataPropertyName = nameof(ForecastItem.EstimatedDailyDemand), DefaultCellStyle = { Format = "N2" } },
-            new DataGridViewTextBoxColumn { HeaderText = "Kalan Gün", DataPropertyName = nameof(ForecastItem.EstimatedDaysLeft), DefaultCellStyle = { Format = "N1", NullValue = "—" } },
-            new DataGridViewTextBoxColumn { HeaderText = "Tükenme Tarihi", DataPropertyName = nameof(ForecastItem.EstimatedStockoutDate), DefaultCellStyle = { Format = "dd.MM.yyyy", NullValue = "—" } },
-            new DataGridViewTextBoxColumn { HeaderText = "Risk Düzeyi", DataPropertyName = nameof(ForecastItem.RiskLevel) },
-            new DataGridViewTextBoxColumn { HeaderText = "Önerilen Sipariş", DataPropertyName = nameof(ForecastItem.RecommendedOrderQty) }
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Günlük Talep",
+                DataPropertyName = nameof(ForecastItem.EstimatedDailyDemand),
+                Width = 115,
+                DefaultCellStyle = { Format = "N2", Alignment = DataGridViewContentAlignment.MiddleRight }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Kalan Gün",
+                DataPropertyName = nameof(ForecastItem.EstimatedDaysLeft),
+                Width = 105,
+                DefaultCellStyle = { Format = "N1", NullValue = "—", Alignment = DataGridViewContentAlignment.MiddleRight }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Tükenme Tarihi",
+                DataPropertyName = nameof(ForecastItem.EstimatedStockoutDate),
+                Width = 128,
+                DefaultCellStyle = { Format = "dd.MM.yyyy", NullValue = "—", Alignment = DataGridViewContentAlignment.MiddleCenter }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Risk Düzeyi",
+                DataPropertyName = nameof(ForecastItem.RiskLevel),
+                Width = 110,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Önerilen Sipariş",
+                DataPropertyName = nameof(ForecastItem.RecommendedOrderQty),
+                Width = 132,
+                DefaultCellStyle = { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight }
+            }
         });
 
         foreach (DataGridViewColumn column in grid.Columns)
             column.SortMode = DataGridViewColumnSortMode.NotSortable;
 
-        grid.CellFormatting += (_, e) =>
-        {
-            if (e.RowIndex < 0 || grid.Columns[e.ColumnIndex].DataPropertyName != "RiskLevel")
-                return;
-
-            e.Value = e.Value?.ToString() switch
-            {
-                "Critical" => "Kritik",
-                "Warning" => "Uyarı",
-                "Safe" => "Güvenli",
-                _ => e.Value
-            };
-        };
+        grid.CellFormatting += (_, e) => UiTheme.ApplyRiskCellFormatting(grid, e);
     }
 }

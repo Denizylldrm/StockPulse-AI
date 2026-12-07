@@ -4,6 +4,7 @@ using Microsoft.Data.SqlClient;
 using StockPulseApp.Models;
 
 namespace StockPulseApp.Services;
+
 public class DatabaseService
 {
     private readonly string _connectionString;
@@ -11,7 +12,7 @@ public class DatabaseService
     public DatabaseService(string? connectionString = null)
     {
         _connectionString = connectionString
-            ?? @"Server=DENIZ\SQLEXPRESS;Database=StockPulseAI;Integrated Security=True;TrustServerCertificate=True;";
+            ?? @"Server=(local)\SQLEXPRESS;Database=StockPulseAI;Integrated Security=True;TrustServerCertificate=True;";
     }
 
     public static string ComputeSha256(string input)
@@ -48,6 +49,52 @@ public class DatabaseService
         };
     }
 
+    /// <summary>
+    /// Yeni standart kullanıcı (Role = 'User') kaydı oluşturur.
+    /// </summary>
+    public void RegisterUser(string fullName, string username, string password)
+    {
+        string cleanFullName = (fullName ?? string.Empty).Trim();
+        string cleanUsername = (username ?? string.Empty).Trim();
+
+        if (string.IsNullOrWhiteSpace(cleanFullName))
+            throw new InvalidOperationException("Ad soyad alanı boş bırakılamaz.");
+
+        if (cleanFullName.Length > 150)
+            throw new InvalidOperationException("Ad soyad en fazla 150 karakter olabilir.");
+
+        if (cleanUsername.Length < 3 || cleanUsername.Length > 100)
+            throw new InvalidOperationException("Kullanıcı adı 3 ile 100 karakter arasında olmalıdır.");
+
+        if (cleanUsername.Any(char.IsWhiteSpace))
+            throw new InvalidOperationException("Kullanıcı adı boşluk içeremez.");
+
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 6)
+            throw new InvalidOperationException("Parola en az 6 karakter olmalıdır.");
+
+        string passwordHash = ComputeSha256(password);
+
+        const string sql = @"
+            INSERT INTO dbo.Users (Username, PasswordHash, Role, FullName)
+            VALUES (@Username, @PasswordHash, N'User', @FullName);";
+
+        using var conn = new SqlConnection(_connectionString);
+        using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@Username", cleanUsername);
+        cmd.Parameters.AddWithValue("@PasswordHash", passwordHash);
+        cmd.Parameters.AddWithValue("@FullName", cleanFullName);
+
+        conn.Open();
+        try
+        {
+            cmd.ExecuteNonQuery();
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627)
+        {
+            throw new InvalidOperationException("Bu kullanıcı adı zaten kullanılıyor. Lütfen başka bir kullanıcı adı seçin.", ex);
+        }
+    }
+
     public List<ProductView> GetProducts(int userId, bool onlyActive = false)
     {
         var list = new List<ProductView>();
@@ -56,8 +103,11 @@ public class DatabaseService
             SELECT
                 p.ProductId, p.Sku, p.ProductName,
                 c.CategoryName, s.SupplierName,
-                p.UnitPrice, CASE WHEN u.Role COLLATE Latin1_General_100_BIN2 = N'Admin' THEN p.UnitCost END,
-                p.StockQty, p.CriticalStock, p.IsActive
+                p.UnitPrice,
+                CASE WHEN u.Role COLLATE Latin1_General_100_BIN2 = N'Admin' THEN p.UnitCost END,
+                p.StockQty,
+                CASE WHEN u.Role COLLATE Latin1_General_100_BIN2 = N'Admin' THEN p.CriticalStock END,
+                p.IsActive
             FROM dbo.Products p
             INNER JOIN dbo.Categories c ON c.CategoryId = p.CategoryId
             INNER JOIN dbo.Suppliers  s ON s.SupplierId = p.SupplierId
@@ -83,7 +133,7 @@ public class DatabaseService
                 UnitPrice = reader.GetDecimal(5),
                 UnitCost = reader.IsDBNull(6) ? null : reader.GetDecimal(6),
                 StockQty = reader.GetInt32(7),
-                CriticalStock = reader.GetInt32(8),
+                CriticalStock = reader.IsDBNull(8) ? null : reader.GetInt32(8),
                 IsActive = reader.GetBoolean(9)
             });
         }
@@ -167,13 +217,162 @@ public class DatabaseService
         return report;
     }
 
-    private static void EnsureAdmin(SqlConnection conn, int userId)
+    /// <summary>
+    /// Yalnızca oturumdaki kullanıcının kendi yaptığı satın almaları döndürür.
+    /// </summary>
+    public List<SaleReportRow> GetUserSales(int userId)
+    {
+        using var conn = new SqlConnection(_connectionString);
+        conn.Open();
+
+        const string sql = @"
+            SELECT s.SaleId, s.SaleDate, u.FullName, SUM(CAST(i.Quantity AS bigint)), s.TotalAmount
+            FROM dbo.Sales s
+            INNER JOIN dbo.Users u ON u.UserId = s.UserId
+            INNER JOIN dbo.SaleItems i ON i.SaleId = s.SaleId
+            WHERE s.UserId = @UserId
+            GROUP BY s.SaleId, s.SaleDate, u.FullName, s.TotalAmount
+            ORDER BY s.SaleDate DESC, s.SaleId DESC;";
+        using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        using var reader = cmd.ExecuteReader();
+        var report = new List<SaleReportRow>();
+        while (reader.Read())
+        {
+            var saleDate = DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc);
+            report.Add(new SaleReportRow(reader.GetInt32(0), saleDate.ToLocalTime(),
+                reader.GetString(2), reader.GetInt64(3), reader.GetDecimal(4)));
+        }
+        return report;
+    }
+
+    private static void EnsureAdmin(SqlConnection conn, int userId, SqlTransaction? tx = null)
     {
         using var cmd = new SqlCommand(
-            "SELECT Role FROM dbo.Users WHERE UserId = @UserId;", conn);
+            "SELECT Role FROM dbo.Users WHERE UserId = @UserId;", conn, tx);
         cmd.Parameters.AddWithValue("@UserId", userId);
         if (cmd.ExecuteScalar() is not "Admin")
             throw new InvalidOperationException("Bu işlem için yönetici yetkisi gerekir.");
+    }
+
+    /// <summary>
+    /// Yönetici tarafından maliyet fiyatından alınan ürünleri atomik olarak mevcut stoklara ekler.
+    /// </summary>
+    public void RestockProducts(int adminUserId, List<RestockItem> items)
+    {
+        if (items == null || items.Count == 0)
+            throw new InvalidOperationException("Stok yenilemek için listeye en az bir ürün eklemelisiniz.");
+
+        if (items.Any(i => i.Quantity <= 0))
+            throw new InvalidOperationException("Tüm yenileme miktarları sıfırdan büyük olmalıdır.");
+
+        var groupedQuantities = items
+            .GroupBy(i => i.ProductId)
+            .OrderBy(g => g.Key)
+            .Select(g => new
+            {
+                ProductId = g.Key,
+                ProductName = g.First().ProductName,
+                TotalQty = g.Sum(x => (long)x.Quantity)
+            })
+            .ToList();
+
+        if (groupedQuantities.Any(g => g.TotalQty > int.MaxValue))
+            throw new InvalidOperationException("Tek işlemde eklenebilecek stok miktarı sınırı aşıldı.");
+
+        using var conn = new SqlConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        try
+        {
+            EnsureAdmin(conn, adminUserId, tx);
+
+            const string updateStockSql = @"
+                UPDATE dbo.Products
+                SET StockQty = StockQty + @Qty
+                WHERE ProductId = @ProductId;";
+
+            foreach (var req in groupedQuantities)
+            {
+                using var cmd = new SqlCommand(updateStockSql, conn, tx);
+                cmd.Parameters.AddWithValue("@ProductId", req.ProductId);
+                cmd.Parameters.AddWithValue("@Qty", (int)req.TotalQty);
+
+                if (cmd.ExecuteNonQuery() != 1)
+                    throw new InvalidOperationException($"'{req.ProductName}' ürünü bulunamadı. Stok yenileme işlemi geri alındı.");
+            }
+
+            tx.Commit();
+        }
+        catch (SqlException ex) when (ex.Number == 8115)
+        {
+            if (tx.Connection is not null)
+                tx.Rollback();
+            throw new InvalidOperationException("Stok miktarı izin verilen üst sınırı aşıyor. İşlem geri alındı.", ex);
+        }
+        catch
+        {
+            if (tx.Connection is not null)
+                tx.Rollback();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Kayıtlı kullanıcıları parola özeti olmadan yönetici görünümü için döndürür.
+    /// </summary>
+    public List<UserManagementRow> GetUsers(int adminUserId)
+    {
+        using var conn = new SqlConnection(_connectionString);
+        conn.Open();
+        EnsureAdmin(conn, adminUserId);
+
+        const string sql = @"
+            SELECT UserId, Username, FullName, Role
+            FROM dbo.Users
+            ORDER BY CASE WHEN Role COLLATE Latin1_General_100_BIN2 = N'Admin' THEN 0 ELSE 1 END, UserId;";
+
+        using var cmd = new SqlCommand(sql, conn);
+        using var reader = cmd.ExecuteReader();
+        var users = new List<UserManagementRow>();
+        while (reader.Read())
+        {
+            users.Add(new UserManagementRow(
+                reader.GetInt32(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3)));
+        }
+        return users;
+    }
+
+    /// <summary>
+    /// Seçili kullanıcının rolünü 'Admin' veya 'User' olarak günceller.
+    /// </summary>
+    public void UpdateUserRole(int adminUserId, int targetUserId, string newRole)
+    {
+        if (newRole is not ("Admin" or "User"))
+            throw new InvalidOperationException("Geçersiz rol değeri. Yalnızca 'Admin' veya 'User' atanabilir.");
+
+        if (adminUserId == targetUserId && newRole != "Admin")
+            throw new InvalidOperationException("Kendi yönetici yetkinizi kaldıramazsınız.");
+
+        using var conn = new SqlConnection(_connectionString);
+        conn.Open();
+        EnsureAdmin(conn, adminUserId);
+
+        const string sql = @"
+            UPDATE dbo.Users
+            SET Role = @Role
+            WHERE UserId = @TargetUserId;";
+
+        using var cmd = new SqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@Role", newRole);
+        cmd.Parameters.AddWithValue("@TargetUserId", targetUserId);
+
+        if (cmd.ExecuteNonQuery() != 1)
+            throw new InvalidOperationException("Güncellenecek kullanıcı bulunamadı.");
     }
 
     /// <summary>
@@ -274,4 +473,3 @@ public class DatabaseService
         }
     }
 }
-
