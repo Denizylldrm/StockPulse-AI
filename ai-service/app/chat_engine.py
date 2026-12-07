@@ -16,7 +16,7 @@ TOPIC_PATTERNS = {
         r"stok[a-z]*|envanter[a-z]*|elde (?:kac|ne kadar)|depoda|elimizde|"
         r"kac (?:adet |tane )?(?:kaldi|kalmis|var)"
     ),
-    "demand": r"talep[a-z]*|satis hizi[a-z]*|gunluk satis[a-z]*|(?:gunde|gunluk) (?:kac|ne kadar)|satili[a-z]*|satiyor[a-z]*",
+    "demand": r"tale[pb][a-z]*|satis hizi[a-z]*|gunluk satis[a-z]*|(?:gunde|gunluk) (?:kac|ne kadar)|satili[a-z]*|satiyor[a-z]*",
     "stockout": (
         r"tuken[a-z]*|ne zaman (?:bit[a-z]*|kalma[a-z]*)|"
         r"kac gun (?:sonra )?(?:bit[a-z]*|kal[a-z]*|yeter[a-z]*|gider[a-z]*|dayan[a-z]*)|"
@@ -39,7 +39,7 @@ GENERIC_REQUEST = re.compile(
     r"(?:stok|envanter)(?:lar(?:imiz)?| durum[a-z]*| liste[a-z]*| ozet[a-z]*)?|"
     r"stok tahmin[a-z]*|(?:stokta|depoda) ne var|"
     r"(?:gunluk )?talep(?: tahmin[a-z]*| ozet[a-z]*)?|(?:gunluk )?satis hizi(?:ni)?|"
-    r"(?:tahmini )?tukenme tarih(?:i(?:ni)?|leri(?:ni)?)|siparis onerisi(?: liste[a-z]*)?|"
+    r"(?:tahmini )?tukenme tarih(?:i(?:ni)?|leri(?:ni)?)|siparis onerisi(?:ni)?(?: liste[a-z]*)?|"
     r"(?:tehlike|risk|kritik(?: stok)?) (?:liste[a-z]*|durum[a-z]*))"
     r"(?: (?:nedir|ne durumda|nasil|ne kadar|var mi|goster|listele|ozetle|paylas|"
     r"gosterir misin|listeleyebilir misin|gosterebilir misin|ozetler misin|paylasir misin))?(?: lutfen)?"
@@ -102,8 +102,18 @@ def describe(entry: ProductForecast, topics: set[str]) -> str:
         details.append(f"Risk düzeyi {RISK_LABELS[forecast.risk_level]}")
     if "order" in topics:
         details.append(f"Önerilen sipariş {forecast.recommended_order_qty} adet")
-        if forecast.estimated_daily_demand == 0:
-            details.append("Sipariş hesabında kullanılan günlük talep tahmini 0 adet")
+        if forecast.recommended_order_qty == 0:
+            demand = f"Günlük talep tahmini {format_number(forecast.estimated_daily_demand)} adet"
+            if forecast.estimated_daily_demand == 0:
+                demand += " (gözlem döneminde kayıtlı satış yok)"
+            details.extend((
+                f"{demand}. {product.lead_time_days} günlük tedarik süresi "
+                f"ve 7 günlük güvenlik payının ({entry.order_target_days} gün) talebi, "
+                f"yukarı yuvarlandığında {entry.order_target_qty} adetlik sipariş hedefi oluşturuyor",
+                f"Mevcut {product.stock_qty} adet stok bu hedefi karşıladığı için ek sipariş önerilmiyor",
+                f"{product.critical_stock} adetlik kritik stok eşiği risk uyarısında kullanılır "
+                f"(mevcut risk: {RISK_LABELS[forecast.risk_level]})",
+            ))
     return f"{product.product_name} — " + ". ".join(details) + "."
 
 
@@ -121,7 +131,7 @@ def answer_question(message: str, topics: set[str], forecasts: Sequence[ProductF
 
     catalog_request = CATALOG_REQUEST.search(message)
     request = " ".join(REQUEST_WORDS.sub(" ", message).split())
-    if not GENERIC_REQUEST.fullmatch(request):
+    if not all(GENERIC_REQUEST.fullmatch(part.strip()) for part in re.split(r"\b(?:ve|ile)\b", request)):
         products = [entry for entry in forecasts if matches_product(message, entry)]
         if products:
             return "\n".join(describe(entry, topics) for entry in products)
@@ -129,6 +139,16 @@ def answer_question(message: str, topics: set[str], forecasts: Sequence[ProductF
             return PRODUCT_NOT_FOUND
         if not catalog_request:
             return PRODUCT_NOT_FOUND + " Genel bilgi için stok durumu, satış hızı veya tükenme tarihi yazabilirsiniz."
+
+    if "order" in topics:
+        candidates = danger_list(forecasts) if "danger" in topics else forecasts
+        products = sorted(
+            (entry for entry in candidates if entry.forecast.recommended_order_qty > 0),
+            key=lambda entry: (-entry.forecast.recommended_order_qty, entry.product.product_id),
+        )
+        if not products:
+            return "Şu anda sipariş önerilen ürün bulunmuyor."
+        return "\n".join(describe(entry, topics) for entry in products)
 
     if "danger" in topics:
         products = danger_list(forecasts)
@@ -176,15 +196,6 @@ def answer_question(message: str, topics: set[str], forecasts: Sequence[ProductF
             f"{unknown} ürün için tarih belirlenemedi. {critical} kritik, {len(risks) - critical} uyarı düzeyinde ürün var."
         )
         return summarize(summary, depleted + dated, topics | {"danger"})
-
-    if "order" in topics and not ({"demand", "stockout"} & topics) and (catalog_request or "liste" in message):
-        products = sorted(
-            (entry for entry in forecasts if entry.forecast.recommended_order_qty > 0),
-            key=lambda entry: (-entry.forecast.recommended_order_qty, entry.product.product_id),
-        )
-        if not products:
-            return "Şu anda sipariş önerilen ürün bulunmuyor."
-        return "\n".join(describe(entry, topics) for entry in products)
 
     return "\n".join(describe(entry, topics) for entry in forecasts)
 

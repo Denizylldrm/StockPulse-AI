@@ -6,11 +6,11 @@ StockPulse-AI, ürün ve stok takibini, satış kaydını ve satış verisine da
 
 | Klasör | İçerik |
 | --- | --- |
-| [`openspec/specs/`](openspec/specs/core-contract.md) | Veritabanı, tahmin hesapları ve API için çekirdek sözleşme |
 | [`ai-service/`](ai-service/README.md) | Stok tahmini, tehlike listesi ve Türkçe stok sohbeti sunan FastAPI servisi |
 | [`sql/`](sql/README.md) | MS SQL Server şeması ve örnek veri betiklerinin konumu |
 | [`winforms-app/`](winforms-app/README.md) | Masaüstü ekranları ve servis entegrasyonu |
 | [`bi-dashboard/`](bi-dashboard/README.md) | Power BI panosu için KPI hedefleri |
+| [`docs/`](docs/is-surecleri-as-is-to-be.md) | İşletme ve süreç analizi, sistem gereksinimleri ve veritabanı tasarımı |
 
 ## Stok tahmin servisini başlatma
 

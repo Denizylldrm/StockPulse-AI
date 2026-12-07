@@ -68,3 +68,33 @@ class ChatTests(unittest.TestCase):
                 self.assertNotIn("Klavye", answer)
         self.assertTrue(self.ask("Bilinmeyen ürünün satış hızı").startswith(PRODUCT_NOT_FOUND))
         self.assertTrue(self.ask("Ürün numarası 1 satış hızı").startswith(PRODUCT_NOT_FOUND))
+
+    def test_order_recommendations(self):
+        for question in ("Sipariş önerisi", "Sipariş önerisini göster", "Hangi ürünlerden sipariş vermeliyim?"):
+            with self.subTest(question=question):
+                self.assertEqual(self.ask(question), "Optik Mouse — Önerilen sipariş 14 adet.")
+        self.assertIn("Önerilen sipariş 0 adet", self.ask("Klavye sipariş önerisi"))
+
+    def test_zero_order_explains_target_and_critical_threshold(self):
+        period = ObservationPeriod(date(2026, 1, 1), date(2026, 1, 11))
+        self.entries.extend([
+            calculate_forecast(ProductHistory(3, "ABC-3", "Ekran", 26, 30, 6, 20), period),
+            calculate_forecast(ProductHistory(4, "ABC-4", "Kulaklık", 0, 2, 6, 0), period),
+        ])
+
+        covered = self.ask("ABC-3 için kaç adet sipariş vermeliyim?")
+        for detail in ("Önerilen sipariş 0 adet", "Günlük talep tahmini 2 adet", "7 günlük güvenlik payı",
+                       "26 adetlik sipariş hedefi", "Mevcut 26 adet stok", "30 adetlik kritik stok eşiği",
+                       "mevcut risk: kritik"):
+            self.assertIn(detail, covered)
+
+        no_demand = self.ask("Kulaklık sipariş önerisi")
+        for detail in ("gözlem döneminde kayıtlı satış yok", "0 adetlik sipariş hedefi", "Mevcut 0 adet stok",
+                       "mevcut risk: kritik"):
+            self.assertIn(detail, no_demand)
+
+        for question in ("Tüm ürünlerin günlük talebi ve sipariş önerisi", "Sipariş önerisi ve günlük talep"):
+            combined = self.ask(question)
+            self.assertIn("Optik Mouse", combined)
+            self.assertIn("Tahmini günlük talep 2 adet", combined)
+            self.assertNotIn("Önerilen sipariş 0 adet", combined)

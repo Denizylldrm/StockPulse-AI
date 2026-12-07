@@ -5,8 +5,7 @@ using StockPulseApp.Services;
 namespace StockPulseApp.Forms;
 
 /// <summary>
-/// Standart Kullanıcı (User) Paneli: Yalnızca aktif ürün kataloğu, sepet/satın alma ve kişisel sipariş geçmişi.
-/// Kritik stok eşikleri, maliyetler, tahminler, tehlike listesi ve AI stok sohbeti bu panelde yer almaz.
+/// Standart kullanıcı panelini ve yöneticiler için satış kaydı ekranını sunar.
 /// </summary>
 public partial class UserPanelForm : Form
 {
@@ -33,6 +32,18 @@ public partial class UserPanelForm : Form
         Text = $"StockPulse AI — Kullanıcı Paneli ({_session.FullName})";
         lblUserInfo.Text = $"{_session.FullName} (Kullanıcı)";
 
+        if (_session.IsAdmin)
+        {
+            Text = $"StockPulse AI — Satış Kaydı ({_session.FullName})";
+            lblUserInfo.Text = $"{_session.FullName} (Yönetici)";
+            lblSidebarSection.Text = "SATIŞ MENÜSÜ";
+            lblSidebarFooter.Visible = false;
+            btnLogout.Text = "Kapat";
+            btnNavOrders.Text = "Satışlarım";
+            lblOrdersTitle.Text = "Satış Geçmişim";
+            btnCompletePurchase.Text = "Satışı Kaydet";
+        }
+
         UiTheme.HideTabHeaders(tabControlUser);
         UiTheme.StyleSidebarButtons(_navButtons, btnNavCatalog, UiTheme.UserActive);
 
@@ -51,7 +62,7 @@ public partial class UserPanelForm : Form
             LoadMyOrders();
         };
 
-        btnLogout.Click += (_, _) => { IsLogoutRequested = true; Close(); };
+        btnLogout.Click += (_, _) => { IsLogoutRequested = !_session.IsAdmin; Close(); };
 
         // Sol menü navigasyonu
         btnNavCatalog.Click += (_, _) => SwitchSection(tabCatalog, btnNavCatalog);
@@ -216,14 +227,14 @@ public partial class UserPanelForm : Form
 
             MessageBox.Show(
                 this,
-                $"Satın alma işleminiz (#{saleId}) başarıyla tamamlandı!",
-                "Satın Alma Başarılı",
+                _session.IsAdmin ? $"Satış #{saleId} kaydedildi." : $"Satın alma işleminiz (#{saleId}) başarıyla tamamlandı!",
+                _session.IsAdmin ? "Satış Kaydedildi" : "Satın Alma Başarılı",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Satın Alma Gerçekleştirilemedi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, ex.Message, _session.IsAdmin ? "Satış Kaydedilemedi" : "Satın Alma Gerçekleştirilemedi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             LoadCatalog();
         }
     }
@@ -234,9 +245,10 @@ public partial class UserPanelForm : Form
         {
             var orders = _dbService.GetUserSales(_session.UserId);
             dgvOrders.DataSource = orders;
+            string recordType = _session.IsAdmin ? "Satış" : "Sipariş";
             lblOrdersSummary.Text = orders.Count == 0
-                ? "Henüz satın alma kaydınız bulunmuyor."
-                : $"Toplam Sipariş: {orders.Count:N0}    •    Toplam Ürün Adedi: {orders.Sum(o => o.Quantity):N0}    •    Toplam Harcama: {orders.Sum(o => o.TotalAmount):N2} ₺";
+                ? $"{recordType} kaydınız bulunmuyor."
+                : $"Toplam {recordType}: {orders.Count:N0}    •    Toplam Ürün Adedi: {orders.Sum(o => o.Quantity):N0}    •    Toplam Tutar: {orders.Sum(o => o.TotalAmount):N2} ₺";
         }
         catch (Exception ex)
         {
@@ -319,7 +331,7 @@ public partial class UserPanelForm : Form
         dgvOrders.ReadOnly = true;
         dgvOrders.Columns.AddRange(new DataGridViewColumn[]
         {
-            new DataGridViewTextBoxColumn { HeaderText = "Sipariş No", DataPropertyName = nameof(SaleReportRow.SaleId), Width = 110 },
+            new DataGridViewTextBoxColumn { HeaderText = _session.IsAdmin ? "Satış No" : "Sipariş No", DataPropertyName = nameof(SaleReportRow.SaleId), Width = 110 },
             new DataGridViewTextBoxColumn
             {
                 HeaderText = "Tarih / Saat",

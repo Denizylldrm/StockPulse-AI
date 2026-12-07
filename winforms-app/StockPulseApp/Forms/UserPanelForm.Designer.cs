@@ -227,7 +227,7 @@ namespace StockPulseApp.Forms
             btnNavOrders.Text = "Satın Almalarım";
             btnNavOrders.TextAlign = ContentAlignment.MiddleLeft;
             btnNavOrders.UseVisualStyleBackColor = false;
-            // 
+
             // lblSidebarFooter
             // 
             lblSidebarFooter.Dock = DockStyle.Bottom;

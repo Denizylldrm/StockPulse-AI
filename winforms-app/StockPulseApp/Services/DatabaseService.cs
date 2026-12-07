@@ -11,8 +11,13 @@ public class DatabaseService
 
     public DatabaseService(string? connectionString = null)
     {
-        _connectionString = connectionString
-            ?? @"Server=(local)\SQLEXPRESS;Database=StockPulseAI;Integrated Security=True;TrustServerCertificate=True;";
+        _connectionString = connectionString ?? new SqlConnectionStringBuilder
+        {
+            DataSource = Environment.GetEnvironmentVariable("SQL_SERVER") ?? @"(local)\SQLEXPRESS",
+            InitialCatalog = Environment.GetEnvironmentVariable("SQL_DATABASE") ?? "StockPulseAI",
+            IntegratedSecurity = true,
+            TrustServerCertificate = true
+        }.ConnectionString;
     }
 
     public static string ComputeSha256(string input)

@@ -3,7 +3,7 @@ import sys
 from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -93,16 +93,12 @@ class SaleLine:
 
 
 def read_sql_export(settings, period):
-    start_utc, end_utc = (
-        datetime.combine(day, time.min, ISTANBUL).astimezone(UTC).replace(tzinfo=None)
-        for day in (period.start, period.end)
-    )
     products = {}
     sales = []
     with closing(pyodbc.connect(settings.connection_string(), timeout=5, autocommit=True)) as connection:
         connection.timeout = 5
         with closing(connection.cursor()) as cursor:
-            for row in cursor.execute(EXPORT_QUERY, start_utc, end_utc):
+            for row in cursor.execute(EXPORT_QUERY, *period.utc_bounds()):
                 product_id = row.product_id
                 if product_id not in products:
                     products[product_id] = Product(

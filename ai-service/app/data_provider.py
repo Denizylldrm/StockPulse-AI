@@ -60,6 +60,11 @@ class ObservationPeriod:
     def days(self) -> int:
         return (self.end - self.start).days
 
+    def utc_bounds(self) -> tuple[datetime, datetime]:
+        start_utc = datetime.combine(self.start, time.min, ISTANBUL).astimezone(UTC)
+        end_utc = datetime.combine(self.end, time.min, ISTANBUL).astimezone(UTC)
+        return start_utc.replace(tzinfo=None), end_utc.replace(tzinfo=None)
+
     @classmethod
     def six_months_before(cls, today: date) -> "ObservationPeriod":
         year, month_index = divmod(today.year * 12 + today.month - 1 - 6, 12)
@@ -112,12 +117,10 @@ class DataSourceUnavailable(Exception):
 
 
 def read_sql(settings: Settings, period: ObservationPeriod) -> list[ProductHistory]:
-    start_utc = datetime.combine(period.start, time.min, ISTANBUL).astimezone(UTC)
-    end_utc = datetime.combine(period.end, time.min, ISTANBUL).astimezone(UTC)
     with closing(pyodbc.connect(settings.connection_string(), timeout=5, autocommit=True)) as connection:
         connection.timeout = 5
         with closing(connection.cursor()) as cursor:
-            cursor.execute(PRODUCTS_QUERY, start_utc.replace(tzinfo=None), end_utc.replace(tzinfo=None))
+            cursor.execute(PRODUCTS_QUERY, *period.utc_bounds())
             return [
                 ProductHistory(
                     product_id=row.product_id,

@@ -1,0 +1,23 @@
+StockPulse-AI / 8 Aralık 2026 / rol ayrımı kabul testi
+Yalıtılmış SQL: StockPulseRole_835fe88312
+FastAPI: 18028 (yalıtılmış SQL) ve 8000 (sağlık kontrolü).
+Derleme: 0 uyarı, 0 hata.
+Canlı StockPulseAI: altı tabloda test öncesi ve sonrası satır sayısı ve SHA-256 özeti aynı.
+
+UC-01 PASS | Admin ve User SQL oturumları, hatalı parola reddi, iki rolde çıkış ve yönetici pencere/sütun düzeni.
+UC-02 PASS | User kaydı ve yinelenen ad reddi.
+UC-04 PASS | QA-1208 ürün kaydı ve 6 adet ikmal, stok 4 → 10.
+UC-09 PASS | User → Admin → User; yeniden oturum, kendi rolünü düşürme ve standart yetki reddi.
+RBAC PASS | Kullanıcı menüsü üç sekme içeriyor ve MainForm standart oturumu reddediyor.
+UC-03 PASS | Aktif ürün, yönetici ve standart alan ayrımı.
+UC-05 PASS | PRD-1001 stok 8 → 5, satış 367, 3 adet, 1.350,00 TL; stok ve fiyat hataları geri alındı.
+UC-06 PASS | Satış 367 yönetici ve satis1 geçmişinde var; satis2 geçmişinde yok.
+UC-07 PASS | Yönetici Panelinde 17 tahmin ve 4 risk kaydı.
+UC-08 PASS | Yönetici panelinde Türkçe stok yanıtı görüntülendi.
+
+UC-08 API PASS | Türkçe sohbet HTTP 200, boş mesaj HTTP 422. Sohbet birim testleri 7/7.
+Kablosuz Optik Mouse — Tahmini tükenme tarihi 19.12.2026 (10,167 gün). Önerilen sipariş 0 adet. Günlük talep tahmini 0,492 adet. 3 günlük tedarik süresi ve 7 günlük güvenlik payının (10 gün) talebi, yukarı yuvarlandığında 5 adetlik sipariş hedefi oluşturuyor. Mevcut 5 adet stok bu hedefi karşıladığı için ek sipariş önerilmiyor. 15 adetlik kritik stok eşiği risk uyarısında kullanılır (mevcut risk: kritik).
+
+UC-10 PASS | SQL, API ve CSV karşılaştırmasında 17 ürün ve 575 dönem satış kalemi eşleşti.
+Power BI kanıtı | Aynı örnek sonuçlarla daha önce yenilenen geçici PBIX kopyasında PRD-1001 stoku 5, QA-1208 stoku 10 (Şekil 12–13).
+MAE / 448 ürün-günü: genişleyen pencere 0,6822, kısa pencere 0,6865, sıfır 0,5223.

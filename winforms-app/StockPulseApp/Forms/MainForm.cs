@@ -5,7 +5,7 @@ using StockPulseApp.Services;
 namespace StockPulseApp.Forms;
 
 /// <summary>
-/// Yönetici (Admin) Paneli: Ürün/Stok yönetimi, maliyetten stok yenileme, AI tahminleri, tehlike listesi, stok sohbeti ve kullanıcı yetki yönetimi.
+/// Yönetici panelini ve stok analizi işlevlerini sunar.
 /// </summary>
 public partial class MainForm : Form
 {
@@ -25,36 +25,39 @@ public partial class MainForm : Form
     public MainForm(UserSession session, DatabaseService dbService, ApiService apiService)
     {
         if (!session.IsAdmin)
-            throw new UnauthorizedAccessException("Yönetici paneline erişmek için yönetici yetkisi gerekir.");
+            throw new UnauthorizedAccessException("Bu panele yalnızca yöneticiler erişebilir.");
 
         InitializeComponent();
+
+        var workingArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+        MinimumSize = new Size(Math.Min(MinimumSize.Width, workingArea.Width), Math.Min(MinimumSize.Height, workingArea.Height));
+        Size = new Size(Math.Min(Width, workingArea.Width), Math.Min(Height, workingArea.Height));
 
         _session = session;
         _dbService = dbService;
         _apiService = apiService;
         _toolTip = new ToolTip(components ??= new Container());
-        _navButtons = new[] { btnNavProducts, btnNavRestock, btnNavForecasts, btnNavDanger, btnNavChat, btnNavUsers };
-
+        _navButtons = [btnNavProducts, btnNavRestock, btnNavForecasts, btnNavDanger, btnNavChat, btnNavUsers];
         Text = $"StockPulse AI — Yönetici Paneli ({_session.FullName})";
+        lblRoleBadge.Text = "YÖNETİCİ PANELİ";
         lblUserInfo.Text = $"{_session.FullName} (Yönetici)";
-
-        UiTheme.HideTabHeaders(tabControlMain);
-        UiTheme.StyleSidebarButtons(_navButtons, btnNavProducts, UiTheme.SidebarActive);
-
-        ConfigureGrids();
         cmbRestockProduct.DisplayMember = nameof(ProductView.ProductName);
         cmbRestockProduct.ValueMember = nameof(ProductView.ProductId);
-        BindEvents();
+        ConfigureManagementGrids();
+        BindManagementEvents();
+
+        UiTheme.HideTabHeaders(tabControlMain);
+        UiTheme.StyleSidebarButtons(_navButtons, _navButtons[0], UiTheme.SidebarActive);
+        SetupForecastColumns(dgvForecasts);
+        SetupForecastColumns(dgvDangerList);
+        BindAnalysisEvents();
     }
 
-    private void BindEvents()
+    private void BindAnalysisEvents()
     {
         Load += MainForm_Load;
         btnLogout.Click += (_, _) => { IsLogoutRequested = true; Close(); };
 
-        // Sol menü navigasyonu
-        btnNavProducts.Click += (_, _) => SwitchSection(tabPage1, btnNavProducts);
-        btnNavRestock.Click += (_, _) => SwitchSection(tabPage2, btnNavRestock);
         btnNavForecasts.Click += async (_, _) =>
         {
             SwitchSection(tabPage3, btnNavForecasts);
@@ -70,26 +73,6 @@ public partial class MainForm : Form
             SwitchSection(tabPage5, btnNavChat);
             txtChatInput.Focus();
         };
-        btnNavUsers.Click += (_, _) =>
-        {
-            SwitchSection(tabPage6, btnNavUsers);
-            LoadUsers();
-        };
-
-        // Ürün ve Stok
-        txtProductSearch.TextChanged += (_, _) => FilterProducts();
-        btnRefreshProducts.Click += (_, _) => LoadProducts();
-        btnAddProduct.Click += (_, _) => AddProduct();
-        btnSalesReport.Click += (_, _) => ShowSalesReport();
-
-        // Stok Yenileme (Maliyetten Alım)
-        cmbRestockProduct.SelectedIndexChanged += (_, _) => UpdateSelectedRestockPreview();
-        nudRestockQuantity.ValueChanged += (_, _) => UpdateSelectedRestockPreview();
-        btnAddToRestock.Click += BtnAddToRestock_Click;
-        btnRemoveRestockItem.Click += BtnRemoveRestockItem_Click;
-        btnClearRestock.Click += (_, _) => { _restockList.Clear(); UpdateRestockTotal(); };
-        btnCompleteRestock.Click += BtnCompleteRestock_Click;
-
         // Tahmin ve Tehlike Listesi
         btnRefreshForecasts.Click += async (_, _) => await LoadForecastsAsync();
         btnRefreshDanger.Click += async (_, _) => await LoadDangerListAsync();
@@ -107,8 +90,30 @@ public partial class MainForm : Form
                 await SendChatMessageAsync();
             }
         };
+    }
 
-        // Kullanıcı Yönetimi
+    private void BindManagementEvents()
+    {
+        btnNavProducts.Click += (_, _) => SwitchSection(tabPage1, btnNavProducts);
+        btnNavRestock.Click += (_, _) => SwitchSection(tabPage2, btnNavRestock);
+        btnNavUsers.Click += (_, _) =>
+        {
+            SwitchSection(tabPage6, btnNavUsers);
+            LoadUsers();
+        };
+
+        txtProductSearch.TextChanged += (_, _) => FilterProducts();
+        btnRefreshProducts.Click += (_, _) => LoadProducts();
+        btnAddProduct.Click += (_, _) => AddProduct();
+        btnSalesReport.Click += (_, _) => ShowSalesReport();
+
+        cmbRestockProduct.SelectedIndexChanged += (_, _) => UpdateSelectedRestockPreview();
+        nudRestockQuantity.ValueChanged += (_, _) => UpdateSelectedRestockPreview();
+        btnAddToRestock.Click += BtnAddToRestock_Click;
+        btnRemoveRestockItem.Click += BtnRemoveRestockItem_Click;
+        btnClearRestock.Click += (_, _) => { _restockList.Clear(); UpdateRestockTotal(); };
+        btnCompleteRestock.Click += BtnCompleteRestock_Click;
+
         txtUserSearch.TextChanged += (_, _) => FilterUsers();
         btnRefreshUsers.Click += (_, _) => LoadUsers();
         dgvUsers.SelectionChanged += (_, _) => UpdateUserActionButtons();
@@ -126,6 +131,7 @@ public partial class MainForm : Form
     {
         LoadProducts();
         LoadUsers();
+
         AppendChatLine(
             "Sistem",
             "Genel özet için stok durumu, satış hızı, tükenme tarihi veya tehlike listesi yazabilirsiniz. Belirli bir ürün için ürün adını ya da SKU kodunu kullanın.",
@@ -573,45 +579,65 @@ public partial class MainForm : Form
     // -------------------------------------------------------------------------
     // TABLO KOLON EŞLEŞTİRMELERİ VE BİÇİMLENDİRME
     // -------------------------------------------------------------------------
-    private void ConfigureGrids()
+    private void ConfigureManagementGrids()
     {
         UiTheme.StyleGrid(dgvProducts);
         dgvProducts.ReadOnly = true;
+        dgvProducts.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCells;
         dgvProducts.Columns.AddRange(new DataGridViewColumn[]
         {
-            new DataGridViewTextBoxColumn { HeaderText = "SKU", DataPropertyName = nameof(ProductView.Sku), Width = 95 },
-            new DataGridViewTextBoxColumn { HeaderText = "Ürün Adı", DataPropertyName = nameof(ProductView.ProductName), AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill },
-            new DataGridViewTextBoxColumn { HeaderText = "Kategori", DataPropertyName = nameof(ProductView.CategoryName), Width = 165 },
-            new DataGridViewTextBoxColumn { HeaderText = "Tedarikçi", DataPropertyName = nameof(ProductView.SupplierName), Width = 175 },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "SKU", DataPropertyName = nameof(ProductView.Sku), Width = 100,
+                DefaultCellStyle = { WrapMode = DataGridViewTriState.True }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Ürün Adı", DataPropertyName = nameof(ProductView.ProductName),
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 180, FillWeight = 135,
+                DefaultCellStyle = { WrapMode = DataGridViewTriState.True }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Kategori", DataPropertyName = nameof(ProductView.CategoryName),
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 140, FillWeight = 90,
+                DefaultCellStyle = { WrapMode = DataGridViewTriState.True }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Tedarikçi", DataPropertyName = nameof(ProductView.SupplierName),
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 150, FillWeight = 105,
+                DefaultCellStyle = { WrapMode = DataGridViewTriState.True }
+            },
             new DataGridViewTextBoxColumn
             {
                 HeaderText = "Fiyat (₺)",
                 DataPropertyName = nameof(ProductView.UnitPrice),
-                Width = 96,
+                Width = 105,
                 DefaultCellStyle = { Format = "N2", Alignment = DataGridViewContentAlignment.MiddleRight }
             },
             new DataGridViewTextBoxColumn
             {
                 HeaderText = "Maliyet (₺)",
                 DataPropertyName = nameof(ProductView.UnitCost),
-                Width = 96,
+                Width = 110,
                 DefaultCellStyle = { Format = "N2", Alignment = DataGridViewContentAlignment.MiddleRight }
             },
             new DataGridViewTextBoxColumn
             {
                 HeaderText = "Stok",
                 DataPropertyName = nameof(ProductView.StockQty),
-                Width = 76,
+                Width = 92,
                 DefaultCellStyle = { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight }
             },
             new DataGridViewTextBoxColumn
             {
                 HeaderText = "Kritik Eşik",
                 DataPropertyName = nameof(ProductView.CriticalStock),
-                Width = 90,
+                Width = 100,
                 DefaultCellStyle = { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight }
             },
-            new DataGridViewCheckBoxColumn { HeaderText = "Aktif", DataPropertyName = nameof(ProductView.IsActive), Width = 58 }
+            new DataGridViewCheckBoxColumn { HeaderText = "Aktif", DataPropertyName = nameof(ProductView.IsActive), Width = 75 }
         });
 
         dgvProducts.CellFormatting += (_, e) =>
@@ -655,9 +681,6 @@ public partial class MainForm : Form
                 DefaultCellStyle = { Format = "N2", Alignment = DataGridViewContentAlignment.MiddleRight }
             }
         });
-
-        SetupForecastColumns(dgvForecasts);
-        SetupForecastColumns(dgvDangerList);
 
         UiTheme.StyleGrid(dgvUsers);
         dgvUsers.ReadOnly = true;

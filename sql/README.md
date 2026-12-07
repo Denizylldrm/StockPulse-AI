@@ -1,6 +1,6 @@
 # MS SQL Server şeması
 
-Alper, şema ve örnek veri betiklerini bu klasöre ekle. Önce `01_schema.sql` ile tabloları ve kısıtları oluştur, ardından `02_seed_data.sql` ile örnek verileri yükle. Ayrıntılar [çekirdek sözleşmede](../openspec/specs/core-contract.md) yer alır.
+Boş bir kurulumda önce `01_schema.sql` ile tabloları ve kısıtları oluşturun. Demo verisi gerekiyorsa ardından `02_seed_data.sql` betiğini çalıştırın. Çalışan veritabanındaki satış ve stok verisini doğrulamak için demo verisini yeniden yüklemeye gerek yoktur. [Veritabanı modeli ve veri sözlüğü](../docs/veritabani-modeli-ve-sozluk.md)
 
 ## Tablolar ve kolonlar
 
@@ -21,3 +21,9 @@ Tüm kolonlar `NOT NULL` olmalıdır. `PK` birincil anahtarı, `FK` yabancı ana
 - Satış kaydını, kalemleri ve stok güncellemelerini tek veritabanı işlemi içinde kaydet. Bir üründe bile stok yetersizse işlemin tamamını geri al.
 - `Sales.TotalAmount` değerini satışa bağlı kalemlerin `Quantity × UnitPrice` tutarları toplamı olarak kaydet.
 - Altı aylık örnek satışları farklı günlere, ürünlere ve miktarlara dağıt. Her örnek kalemi geçerli bir satışa ve ürüne bağla, satış toplamlarını kalemlerle tutarlı tut.
+
+## Parola saklama
+
+WinForms, parolanın UTF-8 baytlarından 64 karakterlik SHA-256 hex özeti üretir ve `Users.PasswordHash` alanını bu özetle doğrular. Kayıtlı hesaplar ve demo hesapları bu tuzsuz biçimi kullanır. Hızlı ve tuzsuz SHA-256, veritabanı özeti sızdığında çevrimdışı parola denemelerine karşı zayıftır.
+
+Üretim geçişinde hesap başına kriptografik olarak rastgele tuz içeren bir parola türetme algoritması (Argon2id veya PBKDF2-HMAC-SHA-256) ve sürümlü bir özet biçimi kullanılır. Mevcut hesaplar için doğru eski parola ile girişte yeni özet üretilebilir veya parola sıfırlama akışı uygulanabilir. Bu geçiş gelecekteki bir güvenlik çalışmasıdır. Mevcut kayıtlar ve parola biçimi aynen kullanılır.

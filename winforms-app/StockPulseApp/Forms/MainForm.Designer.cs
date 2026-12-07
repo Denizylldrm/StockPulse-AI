@@ -191,7 +191,6 @@
             lblRoleBadge.Name = "lblRoleBadge";
             lblRoleBadge.Size = new Size(124, 24);
             lblRoleBadge.TabIndex = 1;
-            lblRoleBadge.Text = "YÖNETİCİ PANELİ";
             lblRoleBadge.TextAlign = ContentAlignment.MiddleCenter;
             // 
             // lblApiStatus
@@ -369,7 +368,7 @@
             btnNavUsers.Text = "Kullanıcı Yönetimi";
             btnNavUsers.TextAlign = ContentAlignment.MiddleLeft;
             btnNavUsers.UseVisualStyleBackColor = false;
-            // 
+
             // lblSidebarFooter
             // 
             lblSidebarFooter.Dock = DockStyle.Bottom;
@@ -378,8 +377,8 @@
             lblSidebarFooter.Location = new Point(12, 646);
             lblSidebarFooter.Name = "lblSidebarFooter";
             lblSidebarFooter.Size = new Size(208, 34);
-            lblSidebarFooter.TabIndex = 7;
-            lblSidebarFooter.Text = "Kritik stok ve AI modülleri\nyalnızca yöneticiye açıktır.";
+            lblSidebarFooter.TabIndex = 8;
+            lblSidebarFooter.Text = "Maliyet ve kritik stok eşikleri\nyalnızca yöneticiye açıktır.";
             lblSidebarFooter.TextAlign = ContentAlignment.MiddleLeft;
 
             // 
@@ -1351,14 +1350,14 @@
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
             BackColor = Color.FromArgb(241, 245, 249);
-            ClientSize = new Size(1240, 760);
+            ClientSize = new Size(1520, 820);
             Controls.Add(pnlContent);
             Controls.Add(pnlSidebar);
             Controls.Add(pnlHeader);
             MinimumSize = new Size(1040, 660);
             Name = "MainForm";
             StartPosition = FormStartPosition.CenterScreen;
-            Text = "StockPulse AI - Yönetici Paneli";
+            Text = "StockPulse AI";
 
             pnlHeader.ResumeLayout(false);
             pnlHeader.PerformLayout();

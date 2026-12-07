@@ -1,6 +1,6 @@
 # Power BI satış ve stok panosu
 
-Pano, satış ve kârlılık eğilimlerini gösterir ve stok yenileme önceliklerini ürün bazında belirlemeyi sağlar. Tahminler çekirdek sözleşmedeki talep, tükenme, risk ve sipariş hesaplarını kullanır. [Çekirdek sözleşme](../openspec/specs/core-contract.md)
+Pano, satış ve kârlılık eğilimlerini gösterir ve stok yenileme önceliklerini ürün bazında belirlemeyi sağlar. Tahminler talep, tükenme, risk ve sipariş hesaplarını kullanır. [Tahmin ve test ölçütleri](../docs/test-ve-degerlendirme.md)
 
 ## CSV dosyalarını üretme
 
@@ -11,7 +11,7 @@ python -m pip install pyodbc python-dotenv "pydantic>=2" tzdata
 python -B bi-dashboard/export_bi_data.py
 ```
 
-Betik mevcut `SQL_*` bağlantı ayarlarını kullanır. SQL Server'a erişilemediğinde veya ürün tablosu boş olduğunda iki dosyayı da örnek veriden üretir. SQL'de ürün bulunup dönem içinde satış yoksa satış CSV'si yalnızca başlık içerir. SQL'e bağlanmadan çalıştırmak için PowerShell'de `$env:USE_MOCK_DATA = "true"` ayarlayın. Betik etkin kaynağı terminalde gösterir. Repodaki CSV'ler örnek veriyle oluşturulmuştur.
+Betik mevcut `SQL_*` bağlantı ayarlarını kullanır. SQL Server'a erişilemediğinde veya ürün tablosu boş olduğunda iki dosyayı da örnek veriden üretir. SQL'de ürün bulunup dönem içinde satış yoksa satış CSV'si yalnızca başlık içerir. SQL'e bağlanmadan çalıştırmak için PowerShell'de `$env:USE_MOCK_DATA = "true"` ayarlayın. Betik etkin kaynağı terminalde gösterir. Repodaki CSV'ler yerel SQL Server dışa aktarımından alınmış bir anlık görüntüdür.
 
 | Dosya | Satır düzeyi | Alanlar |
 | --- | --- | --- |
@@ -19,10 +19,13 @@ Betik mevcut `SQL_*` bağlantı ayarlarını kullanır. SQL Server'a erişilemed
 | `data/sales_history.csv` | Satış kalemi başına bir satır | `sale_id`, `sale_date`, `sale_month`, `sale_year`, `product_id`, `product_name`, `category_name`, `supplier_name`, `quantity`, `unit_price`, `unit_cost`, `total_sales_amount`, `estimated_gross_profit` |
 
 - `observation_start` dahil, `as_of_date` hariçtir. Dönem, Türkiye yerel tarihine göre bugünden önceki altı aydır. Satışsız günler talep tahmininin paydasına girer.
+- Satış kaydından sonra betiği çalıştırın ve iki CSV'yi üreten komut tamamlandığında Power BI Desktop'ta **Yenile**'yi seçin. Stok kartları ve tahminler yeni stoku gösterir. Bugünkü satış kalemi, yerel gün tamamlandığında satış geçmişine ve talep ortalamasına girer. Canlı zinciri doğrularken servis logunda SQL Server'ı ve tahmin CSV'sinde `data_source=sql` değerini kontrol edin.
 - Satış fiyatı, satış kaleminde kaydedilen fiyattır. Satış anındaki maliyet saklanmadığından `estimated_gross_profit = quantity × (unit_price − unit_cost)` hesabı güncel ürün maliyetini kullanır. Kategori ve tedarikçi bilgileri güncel ürün kartından gelir. Örnek kategori ve maliyet değerleri temsilidir.
 - Sıfır talepte kalan gün ve tükenme tarihi boş kalır. `data_source` alanı `sql` veya `mock`, `is_active` alanı 1 veya 0, `risk_level` alanı `Critical`, `Warning` veya `Safe` olur.
 
 ## Power BI veri modeli
+
+Hazır `stockpulse_dashboard.pbix` dosyası iki CSV'yi içe aktarır. Farklı bir klasöre veya bilgisayara taşıdıysanız Power BI Desktop'ta **Veri dönüştürme → Veri kaynağı ayarları** üzerinden iki CSV yolunu yeni `bi-dashboard/data` klasörüne yönlendirin. Model, tarih ve sayı türlerini CSV biçimine göre dönüştürür. Ürün-satış eşlemesinde etkin ilişki `product_id` üzerinden kurulur.
 
 1. Power BI Desktop'ta **Veri Al → Metin/CSV** ile iki dosyayı içe aktarın. İlk satırı başlık olarak kullanın. Kodlama UTF-8 (65001), ayırıcı virgül, tarih biçimi `YYYY-MM-DD` ve ondalık ayırıcı noktadır. Metinden sayı ve tarih türüne dönüşümde **Türü Değiştir → Yerel Ayarı Kullan → İngilizce (ABD)** seçilebilir. [Metin/CSV bağlayıcısı](https://learn.microsoft.com/power-query/connectors/text-csv) · [Power Query veri türleri](https://learn.microsoft.com/power-query/data-types)
 2. Tabloları `ProductsForecasts` ve `SalesHistory` olarak adlandırın. Kimlik, miktar, eşik, tedarik günü, ay, yıl ve aktiflik alanlarına Tam Sayı türünü verin. Maliyet, fiyat, satış tutarı ve kâr alanlarını Sabit Ondalık Sayı, tahmini talep ve kalan günü Ondalık Sayı, tarih alanlarını Tarih olarak ayarlayın. `sku`, adlar, risk ve veri kaynağı metin türündedir.

@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 ISTANBUL = ZoneInfo("Europe/Istanbul")
-LOCAL_SQL_SERVER = r"DENIZ\SQLEXPRESS"
+LOCAL_SQL_SERVER = r"(local)\SQLEXPRESS"
 
 
 def env_flag(name: str, default: str) -> bool:

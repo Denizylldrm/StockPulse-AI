@@ -13,6 +13,8 @@ class ProductForecast:
     product: ProductHistory
     forecast: Forecast
     days_left: Fraction | None
+    order_target_days: int
+    order_target_qty: int
 
 
 def calculate_forecast(product: ProductHistory, period: ObservationPeriod) -> ProductForecast:
@@ -20,6 +22,7 @@ def calculate_forecast(product: ProductHistory, period: ObservationPeriod) -> Pr
     days_left = product.stock_qty / daily_demand if daily_demand > 0 else None
     stockout_date = period.end + timedelta(days=ceil(days_left)) if days_left is not None else None
     target_days = product.lead_time_days + 7
+    order_target_qty = ceil(daily_demand * target_days)
 
     if product.stock_qty <= product.critical_stock or (
         days_left is not None and days_left <= product.lead_time_days
@@ -36,10 +39,10 @@ def calculate_forecast(product: ProductHistory, period: ObservationPeriod) -> Pr
         estimated_daily_demand=float(daily_demand),
         estimated_stockout_date=stockout_date,
         estimated_days_left=float(days_left) if days_left is not None else None,
-        recommended_order_qty=max(0, ceil(daily_demand * target_days) - product.stock_qty),
+        recommended_order_qty=max(0, order_target_qty - product.stock_qty),
         risk_level=risk_level,
     )
-    return ProductForecast(product, forecast, days_left)
+    return ProductForecast(product, forecast, days_left, target_days, order_target_qty)
 
 
 def danger_list(forecasts: Iterable[ProductForecast]) -> list[ProductForecast]:
